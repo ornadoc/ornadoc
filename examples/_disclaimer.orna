@@ -1,0 +1,6 @@
+---
+title: shared partial
+---
+::: box note title:"About this document"
+This box comes from `_disclaimer.orna`, inserted with `::: include file:_disclaimer.orna`. Change it once, every report that includes it updates.
+:::

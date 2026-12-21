@@ -1,0 +1,15 @@
+# Charts
+
+::: chart bar title:"Revenue vs costs" lines:"Target: 1000" stats:"average"
+labels: Q1, Q2
+Revenue: 820, 940
+Costs: 610, 650
+:::
+
+::: chart donut title:"Traffic"
+Search: 45
+Direct: 55
+:::
+
+::: chart area stacked title:"From a file" src:data.csv
+:::

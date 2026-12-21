@@ -1,0 +1,116 @@
+# Ornadoc shared settings (.ornarc)
+#
+# Every document in this folder and the folders below it uses these values.
+# A document's own front matter wins, key by key. Every key is optional.
+# The values below are the defaults: delete what you don't change.
+# Lines starting with # are comments. Generated with: orna config
+
+# --- Page ---------------------------------------------------------------------
+
+# Browser tab title, PDF title and {title} in headers. Usually set per document.
+# title: Quarterly report
+
+# slides makes every document a slide deck. Usually set per document.
+# layout: slides
+
+# --- Theme: colors, fonts and background --------------------------------------
+# Everything about the look sits under theme:, indented.
+
+theme:
+  # light, dark, auto (follows the reader's system), sepia, ocean.
+  name: light
+
+  # Width of the text column.
+  max-width: 820px
+
+  # Font of the page.
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif
+
+  # Each theme sets the colors below; uncomment one to override it in every theme.
+  # The values shown are the light theme's.
+  # Page background: a color or a gradient.
+  # background: "#ffffff"
+  # The same, for a plain color.
+  # background-color: "#ffffff"
+  # Text color.
+  # color: "#1f2933"
+  # Links, buttons, badges, chart highlights.
+  # accent: "#4f46e5"
+
+  # Background image, drawn over the background color. In PDFs it covers the margins too.
+  # background-image: paper.jpg
+  # cover, contain or a size such as 40px.
+  background-size: cover
+  # center, top, left bottom...
+  background-position: center
+  # no-repeat, or repeat to tile a small pattern.
+  background-repeat: no-repeat
+  # fixed keeps the image still while the page scrolls; scroll moves it.
+  background-attachment: fixed
+
+  # Your own CSS variables: use them as var(--name) in any property,
+  # e.g. ::: box background-color:var(--brand)
+  # --brand: "#db2777"
+
+# --- PDF pages ----------------------------------------------------------------
+
+pdf:
+  # A3-A6, B4, B5, letter, legal, ledger, "A4 landscape", "210mm 297mm", "8.5in 11in".
+  size: A4
+
+  # Page margins: one value, or top/bottom and left/right.
+  margin: 16mm 18mm
+
+  # Text at the top and bottom of every PDF page. Empty by default.
+  # {title} is the title, {page} the page number, {pages} the page count,
+  # {{name}} any variable.
+  # header-left: "{title}"
+  # header:
+  # header-right: "{{company}}"
+  # footer-left:
+  # footer:
+  # footer-right: Page {page} of {pages}
+
+# --- Search and link previews -------------------------------------------------
+
+# Tags for search engines and link previews (Slack, LinkedIn, X), under seo:.
+# Set description and url in each document: they differ for every page.
+# seo:
+#   description: Plans and prices for teams of every size.
+#   keywords: reports, pdf, slides
+#   author: Acme Corp
+#   image: https://example.com/card.png
+#   url: https://example.com/pricing.html
+#   lang: en
+#   robots: noindex
+
+# --- Website ------------------------------------------------------------------
+
+# Defaults for every page, under website:. A page's own seo: keys win one by
+# one; pages without seo: use these. url is not a default: set it per page.
+# website:
+#   name: Acme
+#   favicon: /favicon.svg
+#   description: Reports, slides and docs from Acme.
+#   image: https://example.com/card.png
+#   author: Acme Corp
+#   keywords: reports, slides
+#   clean-urls: true          # /about/ instead of /about.html
+#   lang: en
+#   robots: noindex
+#   noindex: examples/, drafts/*.orna   # these pages only: folders, pages or patterns
+
+# --- Plugins ------------------------------------------------------------------
+# Settings for installed plugins, in a group with the plugin's name. A plugin's
+# after-build program gets them as ORNA_OPT_<KEY>, such as ORNA_OPT_ID.
+# plugins:
+#   google-analytics:
+#     id: G-XXXXXXXXXX
+#     consent: on
+
+# --- Variables ----------------------------------------------------------------
+# Your own values, under vars:. Use {{company}} in the text, or .company in
+# {{ if }} conditions. Any name works, even one like theme or title.
+# Don't put secrets here: any document can show them.
+# vars:
+#   company: Acme Corp

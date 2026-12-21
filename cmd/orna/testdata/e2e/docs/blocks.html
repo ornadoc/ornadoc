@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:type" content="website">
+<title>Document</title>
+<style>
+:root{--page-bg:#fff;--page-image:none;--page-size:cover;--page-pos:center;--page-repeat:no-repeat;--page-attach:fixed;--text:#1f2933;--muted:#556274;--accent:#4f46e5;--on-accent:#fff;--width:820px;
+--surface:#fff;--surface-2:#f1f5f9;--border:#e2e8f0;--code-bg:rgba(127,127,127,.14);
+--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html{background:var(--page-image) var(--page-pos)/var(--page-size) var(--page-repeat) var(--page-attach),var(--page-bg)}
+body{margin:0;color:var(--text);font:16px/1.65 var(--font)}
+.orna-page{max-width:var(--width);margin:0 auto;padding:48px 32px}
+h1,h2,h3,h4{line-height:1.25;margin:1.6em 0 .6em;break-after:avoid;page-break-after:avoid}h1{font-size:2.2em;margin-top:0}
+a{color:var(--accent)}img{max-width:100%}hr{border:0;border-top:1px solid var(--border);margin:2em 0}
+code{font:.9em ui-monospace,Menlo,Consolas,monospace;background:var(--code-bg);padding:.1em .35em;border-radius:4px}
+pre{background:#0d1117;color:#e6edf3;padding:16px;border-radius:10px;border:1px solid var(--border);overflow:auto;font-size:.9em;line-height:1.5}pre code{background:none;padding:0}
+blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid var(--accent);color:var(--muted)}
+table{border-collapse:collapse;width:100%;margin:1em 0}th,td{border:1px solid var(--border);padding:8px 12px;text-align:left}
+th{background:var(--surface-2)}
+[style*="background-image"]{background-size:cover;background-position:center}
+.orna-wide{overflow-x:auto;margin:1em 0}.orna-wide>table{margin:0}
+@media print{.orna-page{padding:0;max-width:none}.orna-wide{overflow:visible}}
+:root{color-scheme:light;--accent:#4f46e5;--border:#e2e8f0;--code-bg:rgba(127,127,127,.14);--muted:#556274;--on-accent:#ffffff;--page-bg:#ffffff;--surface:#ffffff;--surface-2:#f1f5f9;--text:#1f2933;}:root[data-theme=dark]{color-scheme:dark;--accent:#818cf8;--border:#26324d;--code-bg:rgba(148,163,184,.16);--muted:#94a3b8;--on-accent:#0b1120;--page-bg:#0b1120;--surface:#111a2e;--surface-2:#1a2540;--text:#e2e8f0;}.orna-box{border:1px solid;border-left-width:5px;border-radius:10px;padding:14px 18px;margin:1.2em 0;break-inside:avoid}
+.orna-box>.orna-title{font-weight:700;margin-bottom:.3em}.orna-box>:last-child{margin-bottom:0}.orna-box p:first-of-type{margin-top:0}
+.orna-box.note{background:color-mix(in srgb,#94a3b8 10%,var(--surface));border-color:#94a3b8}.orna-box.info{background:color-mix(in srgb,#3b82f6 10%,var(--surface));border-color:#3b82f6}
+.orna-box.tip,.orna-box.success{background:color-mix(in srgb,#22c55e 10%,var(--surface));border-color:#22c55e}.orna-box.warning{background:color-mix(in srgb,#f59e0b 11%,var(--surface));border-color:#f59e0b}
+.orna-box.danger{background:color-mix(in srgb,#ef4444 10%,var(--surface));border-color:#ef4444}
+.orna-buttons{display:inline-block;margin:0 10px 1em 0}.orna-button:where(a){display:inline-block;background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:600;padding:10px 22px;border-radius:10px}
+.orna-button-secondary:where(a){background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+.orna-button-small{font-size:.875em;padding:6px 14px;border-radius:8px}.orna-button-big{font-size:1.2em;padding:14px 30px;border-radius:12px}
+.orna-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);break-inside:avoid}
+.orna-card>.orna-title{font-weight:700;font-size:1.1em;margin-bottom:.4em}.orna-card>:first-child{margin-top:0}.orna-card>:last-child{margin-bottom:0}
+.orna-center{text-align:center}
+.orna-details{margin:1em 0;border:1px solid var(--border);border-radius:10px;background:var(--surface);break-inside:avoid}
+.orna-details>summary{cursor:pointer;padding:10px 14px;font-weight:700}.orna-details>.orna-details-body{padding:0 16px 4px}
+.orna-grid{display:grid;gap:18px;margin:1.2em 0;grid-template-columns:repeat(var(--cols,auto-fit),minmax(var(--col-min,200px),1fr))}
+.orna-grid>*{min-width:0;margin-top:0;margin-bottom:0}
+@media (max-width:640px){.orna-grid{grid-template-columns:1fr}}
+.orna-break{break-after:page}
+.orna-section{margin:1.5em -32px;padding:36px 32px}.orna-section>:first-child{margin-top:0}.orna-section>:last-child{margin-bottom:0}.orna-section[style*="color:"] a:not(.orna-button){color:inherit}
+@media print{.orna-section{margin:1.5em 0}}
+.orna-steps>ol,.orna-steps>ul{list-style:none;counter-reset:orna-step;padding:0;margin:1.2em 0}
+.orna-steps li{counter-increment:orna-step;position:relative;padding:0 0 1.1em 3.2em;break-inside:avoid}
+.orna-steps li::before{content:counter(orna-step);position:absolute;left:0;top:-.1em;width:2.1em;height:2.1em;border-radius:50%;
+background:var(--accent);color:var(--on-accent);font-weight:800;display:flex;align-items:center;justify-content:center}
+.orna-steps li:not(:last-child)::after{content:"";position:absolute;left:1.02em;top:2.2em;bottom:.1em;width:2px;background:var(--border)}
+.orna-tabs{margin:1.2em 0}.orna-tab-title{font-weight:700;margin:.8em 0 .3em}
+.orna-tabbar{display:flex;gap:4px;border-bottom:2px solid var(--border);margin-bottom:.8em;flex-wrap:wrap}
+.orna-tabbar button{font:inherit;font-weight:600;padding:8px 14px;border:0;background:none;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px}
+.orna-tabbar button[aria-selected=true]{color:var(--accent);border-color:var(--accent)}
+.orna-js .orna-tab-title{display:none}
+@media print{.orna-tabbar{display:none}.orna-tab[hidden]{display:block}.orna-js .orna-tab-title{display:block}}
+.orna-timeline>ul,.orna-timeline>ol{list-style:none;margin:1.2em 0 1.2em .7em;padding:0 0 0 1.6em;border-left:2px solid var(--border)}
+.orna-timeline li{position:relative;margin:0 0 1.1em;break-inside:avoid}
+.orna-timeline li::before{content:"";position:absolute;left:-2.12em;top:.45em;width:.9em;height:.9em;border-radius:50%;background:var(--accent);border:3px solid var(--page-bg)}
+.orna-timeline li strong:first-child{color:var(--accent)}
+.orna-toc{margin:1.5em 0;padding:16px 20px;border:1px solid var(--border);border-radius:12px;background:var(--surface);break-inside:avoid}
+.orna-toc-title{font-weight:800;margin-bottom:.4em}.orna-toc ul{list-style:none;margin:0;padding:0}.orna-toc li{margin:0}
+.orna-toc a{display:inline-block;padding:3px 0;text-decoration:none;color:var(--text)}.orna-toc a:hover{color:var(--accent)}.orna-toc-3{padding-left:1.2em;font-size:.95em}
+.orna-toc-4{padding-left:2.4em;font-size:.9em}.orna-toc-5,.orna-toc-6{padding-left:3.6em;font-size:.9em}
+.orna-badge{display:inline-block;padding:.1em .6em;border-radius:99px;font-size:.78em;font-weight:700;line-height:1.5;vertical-align:.08em;
+background:var(--accent);color:var(--on-accent)}.orna-badge.info{background:#2563eb;color:#fff}.orna-badge.success{background:#15803d;color:#fff}
+.orna-badge.warning{background:#b45309;color:#fff}.orna-badge.danger{background:#dc2626;color:#fff}.orna-badge.neutral{background:var(--surface-2);color:var(--text)}
+.orna-icon{font-style:normal}
+.orna-kbd{font:.85em ui-monospace,Menlo,monospace;padding:.1em .45em;border:1px solid var(--border);border-bottom-width:3px;border-radius:6px;background:var(--surface)}
+.orna-mark{background:#fde68a;color:#1f2933;padding:0 .2em;border-radius:3px}
+@page{size:A4;margin:16mm 18mm;background:#ffffff;}</style>
+</head><body><main id="page-blocks" class="orna-page">
+<h1 id="blocks">Blocks</h1>
+<nav class="orna-toc"><div class="orna-toc-title">Contents</div><ul><li class="orna-toc-2"><a href="#boxes-and-cards">Boxes and cards</a></li><li class="orna-toc-2"><a href="#interactive">Interactive</a></li></ul></nav>
+<h2 id="boxes-and-cards">Boxes and cards</h2>
+<div class="orna-box warning"><div class="orna-title">Heads up</div><p>Careful.</p>
+</div>
+<div class="orna-grid" style="--cols:2;--col-min:0"><div class="orna-card" style="background-color:#eef2ff"><div class="orna-title">Revenue</div><p><strong>$1.2M</strong> <span class="orna-badge success">+31%</span></p>
+</div>
+<div class="orna-card" style="border-radius:12px"><div class="orna-title">Uptime</div><p>99.9% <kbd class="orna-kbd">Ctrl+C</kbd> <mark class="orna-mark">hot</mark> <span class="orna-span" style="color:#dc2626;font-weight:700">red</span> <i class="orna-icon">&#x1f680;</i></p>
+</div>
+</div>
+<h2 id="interactive">Interactive</h2>
+<details class="orna-details" open><summary>More</summary><div class="orna-details-body"><p>Hidden text.</p>
+</div></details>
+<div class="orna-tabs"><section class="orna-tab" data-title="Go"><div class="orna-tab-title">Go</div><p>Go text.</p>
+</section>
+<section class="orna-tab" data-title="PHP"><div class="orna-tab-title">PHP</div><p>PHP text.</p>
+</section>
+</div>
+<div class="orna-steps"><ol>
+<li>Install</li>
+<li>Write</li>
+</ol>
+</div>
+<div class="orna-timeline"><ul>
+<li>2025: start</li>
+<li>2026: ship</li>
+</ul>
+</div>
+<div class="orna-section" style="background-color:#0f172a;color:white"><div class="orna-center"><p class="orna-buttons orna-button"><a class="orna-button orna-button-big" href="https://example.com" target="_blank" rel="noopener">Get it</a></p>
+</div>
+</div>
+<div class="orna-break orna-pagebreak"></div>
+</main><script>addEventListener("beforeprint",function(){document.querySelectorAll("details").forEach(function(d){d.open=true})});</script><script>document.querySelectorAll(".orna-tabs").forEach(function(box,n){var tabs=[].slice.call(box.children).filter(function(t){return t.classList.contains("orna-tab")});
+if(!tabs.length)return;box.classList.add("orna-js");var bar=document.createElement("div");bar.className="orna-tabbar";bar.setAttribute("role","tablist");
+tabs.forEach(function(t,i){var b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.id="orna-t"+n+"-"+i;
+t.setAttribute("role","tabpanel");t.setAttribute("aria-labelledby",b.id);b.textContent=t.getAttribute("data-title");
+b.onclick=function(){tabs.forEach(function(x,j){x.hidden=j!==i;bar.children[j].setAttribute("aria-selected",j===i)})};bar.appendChild(b)});
+box.insertBefore(bar,box.firstChild);bar.children[0].click()});</script></body></html>

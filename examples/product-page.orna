@@ -1,0 +1,135 @@
+---
+title: Acme Analytics - Product page
+theme:
+  name: light
+  accent: #2563eb
+  max-width: 980px
+pdf:
+  size: letter
+  margin: 12mm 14mm
+  footer: {{product}} · acme.example · sales@acme.example
+vars:
+  company: Acme Corp
+  product: Acme Analytics
+---
+
+::: section background:"linear-gradient(120deg, #1e3a8a, #2563eb 60%, #06b6d4)" color:white border-radius:18px
+:badge[New: AI forecasts]{success}
+
+# Know your sales before the month ends
+
+**{{product}}** brings every sale, from every store and shop, into one live dashboard - and tells you where the month will land.
+
+::: button href:https://acme.example/trial background-color:white color:#1e3a8a
+Start a free trial
+:::
+::: button href:https://acme.example/demo
+Book a demo
+:::
+:::
+
+::: grid 3
+::: card title:"🔌 Connect in minutes"
+40+ connectors: Shopify, Stripe, Salesforce, HubSpot, SAP and any SQL database.
+:::
+::: card title:"📊 One live dashboard"
+Revenue, margin and stock by store, region and product, refreshed every 5 minutes.
+:::
+::: card title:"🔮 Forecasts you can trust"
+See where the month will end, with a range, by the 10th of the month.
+:::
+::: card title:"📱 On every phone"
+Managers get their own numbers and an alert when a store falls behind.
+:::
+::: card title:"🔒 Secure"
+SOC 2 Type II, single sign-on, data kept in the EU or the US.
+:::
+::: card title:"🤝 Real support"
+A named account manager and a 4-hour reply time on every plan.
+:::
+:::
+
+## Results our customers see
+
+::: grid 2
+::: chart bar title:"Hours a month spent on reports" colors:"#94a3b8,#2563eb"
+labels: Finance, Sales ops, Store managers
+Before: 120, 80, 60
+With Acme: 25, 15, 10
+:::
+::: chart line title:"Forecast accuracy (%)" colors:"#2563eb"
+labels: Month 1, Month 2, Month 3, Month 4, Month 5, Month 6
+Accuracy: 78, 84, 89, 92, 94, 95
+:::
+:::
+
+::: section background-color:#eff6ff border-radius:14px
+> "We closed the month in two days instead of six, and our store managers finally look at the numbers."
+>
+> **Priya Natarajan**, CFO at Globex Retail
+:::
+
+## Plans
+
+::: grid 3
+::: card title:"Starter"
+**$12** per seat / month
+
+- 3 connectors
+- Daily refresh
+- Email support
+
+::: button href:https://acme.example/trial
+Try it free
+:::
+:::
+::: card title:"Business" border-color:var(--accent) border-width:2px
+:badge[Most popular]
+
+**$24** per seat / month
+
+- Unlimited connectors
+- 5-minute refresh
+- AI forecasts and alerts
+
+::: button href:https://acme.example/trial
+Try it free
+:::
+:::
+::: card title:"Enterprise"
+**Custom** pricing
+
+- Single sign-on, audit log
+- Your own data region
+- 4-hour support, named manager
+
+::: button href:mailto:sales@acme.example
+Talk to sales
+:::
+:::
+:::
+
+## How we compare
+
+| | {{product}} | Spreadsheets | Classic BI tools |
+|--|:--:|:--:|:--:|
+| Live data | ✅ every 5 min | ❌ | ⚠️ nightly |
+| Set up in a day | ✅ | ✅ | ❌ weeks |
+| Forecasts | ✅ built in | ❌ | ⚠️ add-on |
+| Works on phones | ✅ | ❌ | ⚠️ |
+| Price for 50 seats | **$1,200/mo** | $0 | $4,000+/mo |
+
+::: details title:"How long does setup take?"
+Most teams connect their first source in under an hour and roll out in two to six weeks.
+:::
+::: details title:"Can we try it with our own data?"
+Yes. The 14-day trial has every Business feature and keeps your data if you buy.
+:::
+
+::: center
+### Ready to see your own numbers?
+
+::: button href:https://acme.example/demo
+Book a 20-minute demo
+:::
+:::

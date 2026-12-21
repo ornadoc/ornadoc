@@ -1,0 +1,10 @@
+---
+title: Home
+---
+::: include file:/_nav.orna
+
+# Home
+
+::: search placeholder:"Search..."
+
+See the [guide](docs/guide.md).

@@ -1,0 +1,55 @@
+---
+title: Ornadoc in 5 slides
+layout: slides
+theme:
+  name: ocean
+---
+# Ornadoc :badge[slides]
+
+Write a deck in plain text. Present it in the browser, export it to PDF.
+
+Use :kbd[→] :kbd[←] or click to move between slides.
+
+---
+
+## Why Ornadoc
+
+::: grid 3
+::: card title:"✍️ Simple"
+Plain Markdown works.
+:::
+::: card title:"📊 Rich"
+Charts, tables, diagrams, math.
+:::
+::: card title:"📦 Portable"
+One file to HTML, PDF or a site.
+:::
+:::
+
+---
+
+## Adoption
+
+::: chart bar title:"Teams using Ornadoc"
+labels: Q1, Q2, Q3, Q4
+Teams: 12, 34, 72, 130
+:::
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[deck.orna] --> B[orna build]
+  B --> C[deck.html]
+  B --> D[deck.pdf]
+```
+
+---
+
+::: center
+# Thank you
+
+`orna build slides.orna -o slides.pdf`
+:::

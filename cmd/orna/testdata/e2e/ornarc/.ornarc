@@ -1,0 +1,5 @@
+# shared settings for every page below
+theme:
+  accent: "#0f766e"
+vars:
+  company: Shared Corp

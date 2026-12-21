@@ -1,0 +1,76 @@
+package ornadoc
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Blocks carry a class per kind (orna-<kind>), not generated ids; only an
+// id: the author sets is kept. The page itself has one id, on <main>.
+func TestBlockClassesAndIDs(t *testing.T) {
+	src := "::: card title:\"Q1 Revenue!\"\nA\n:::\n\n::: box\nB\n:::\n\n::: box id:promo\nC\n:::\n\n::: alert\nD\n:::\n\n" +
+		"::: button href:x.html\nGo\n:::\n\n::: columns\nE\n:::\n\n::: pagebreak\n\n```csv\na\n1\n```\n"
+	out, err := RenderBody(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{
+		`<div class="orna-card">`,                 // already its kind's class: unchanged
+		`<div class="orna-box note">`,             // box
+		`<div id="promo" class="orna-box note">`,  // id: is kept
+		`<div class="orna-box note orna-alert">`,  // alert looks like a box
+		`<p class="orna-buttons orna-button">`,    // the wrapper of the button link
+		`<a class="orna-button" href="x.html"`,    // the link keeps its own class
+		`<div class="orna-grid orna-columns">`,    // columns is a grid
+		`<div class="orna-break orna-pagebreak">`, // void block
+		`<div class="orna-table orna-csv">`,       // fences get orna-<lang>
+	} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in\n%s", w, out)
+		}
+	}
+	for _, gone := range []string{`id="card-`, `id="box-`, `id="csv-`, `id="alert-`} {
+		if strings.Contains(out, gone) {
+			t.Errorf("generated id %q is back in\n%s", gone, out)
+		}
+	}
+	for src, want := range map[string]string{
+		"::: box id:a\nx\n:::\n\n::: card id:a\ny\n:::\n": "used twice",
+		"::: box id:\"a b\"\nx\n:::\n":                    "use letters",
+		"::: box id:\"x\\\"><script>\"\nx\n:::\n":         "use letters",
+		"```csv id:1a\na\n1\n```\n":                       "use letters",
+	} {
+		if _, err := RenderBody(src); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: want error %q, got %v", src, want, err)
+		}
+	}
+}
+
+func TestPageID(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "My Report.orna")
+	// The heading slugs to the page id, so it must move aside; the toc with an
+	// id of its own still fills.
+	os.WriteFile(p, []byte("::: toc id:contents\n:::\n\n## Page My Report\n\n## Next\n"), 0o644)
+	out, err := RenderFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{
+		`<main id="page-my-report" class="orna-page">`,
+		`<h2 id="page-my-report-1">`,
+		`<nav id="contents" class="orna-toc">`,
+		`href="#page-my-report-1"`,
+		`href="#next"`,
+	} {
+		if !strings.Contains(string(out), w) {
+			t.Errorf("missing %q in\n%s", w, out)
+		}
+	}
+	// stdin has no file name, so no page id
+	if out, _ := Render([]byte("x\n")); !strings.Contains(string(out), `<main class="orna-page">`) {
+		t.Errorf("stdin page should have no id:\n%s", out)
+	}
+}

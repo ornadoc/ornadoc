@@ -1,0 +1,171 @@
+# Tests every push and pull request, builds orna binaries for every platform,
+# and publishes them as a GitHub release when a version tag (v1.2.3) is pushed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false # later steps do not need the token in .git/config
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::These files need gofmt -w:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+
+      - name: Coverage summary
+        if: runner.os == 'Linux'
+        run: |
+          total=$(go tool cover -func=coverage.out | tail -1 | awk '{print $NF}')
+          echo "Test coverage: **$total**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the examples
+        run: go run ./cmd/orna check examples
+
+      - name: Export a PDF with Chrome
+        if: runner.os == 'Linux'
+        run: |
+          go run ./cmd/orna build examples/demo.orna -o "$RUNNER_TEMP/demo.pdf"
+          test -s "$RUNNER_TEMP/demo.pdf"
+
+  build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+          - { goos: darwin, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: windows, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false # later steps do not need the token in .git/config
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Build and package
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then version="$REF_NAME"; else version="dev-${GITHUB_SHA::7}"; fi
+          name="orna_${version}_${GOOS}_${GOARCH}"
+          # The archive name has no version, so the website's download links
+          # (releases/latest/download/orna_linux_amd64.tar.gz) always get the newest release.
+          archive="orna_${GOOS}_${GOARCH}"
+          exe=orna; [ "$GOOS" = windows ] && exe=orna.exe
+          mkdir -p "dist/$name"
+          go build -trimpath -ldflags "-s -w -X main.version=$version" -o "dist/$name/$exe" ./cmd/orna
+          cp README.md "dist/$name/"
+          [ -f LICENSE ] && cp LICENSE "dist/$name/"
+          cd dist
+          if [ "$GOOS" = windows ]; then zip -qr "$archive.zip" "$name"; else tar -czf "$archive.tar.gz" "$name"; fi
+          rm -r "$name"
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orna-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: orna-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum * > checksums.txt && cat checksums.txt
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Ornadoc $TAG" --generate-notes --verify-tag
+
+  # Opens a PR on the browser editor that bumps its ornadoc-version to this tag,
+  # so editor.ornadoc.com gets rebuilt with the new renderer. Needs the repository
+  # variable EDITOR_REPO (owner/name) and the secret EDITOR_PR_TOKEN: a fine-grained
+  # token with Contents and Pull requests read/write on that repo. Skipped without them.
+  editor-pr:
+    name: Editor PR
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open the PR
+        env:
+          GH_TOKEN: ${{ secrets.EDITOR_PR_TOKEN }}
+          REPO: ${{ vars.EDITOR_REPO }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ -z "$GH_TOKEN" || -z "$REPO" ]]; then
+            echo "::notice::EDITOR_REPO or EDITOR_PR_TOKEN not set, no editor PR opened"; exit 0
+          fi
+          gh repo clone "$REPO" editor -- --depth 1 && cd editor
+          file="$(git ls-files '*ornadoc-version' | head -1)"
+          [[ -n "$file" ]] || { echo "::error::no ornadoc-version file in $REPO"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "ornadoc-$TAG"
+          echo "$TAG" > "$file"
+          git commit -qam "chore: update ornadoc to $TAG"
+          git push -q origin "ornadoc-$TAG"
+          gh pr create --repo "$REPO" --head "ornadoc-$TAG" --title "Update Ornadoc to $TAG" \
+            --body "Ornadoc $TAG was released: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"

@@ -1,0 +1,53 @@
+# Blocks
+
+::: toc depth:2 title:"Contents"
+
+## Boxes and cards
+
+::: box warning title:"Heads up"
+Careful.
+:::
+
+::: grid 2
+::: card title:"Revenue" background-color:#eef2ff
+**$1.2M** :badge[+31%]{success}
+:::
+::: card title:"Uptime" border-radius:12px
+99.9% :kbd[Ctrl+C] :mark[hot] :span[red]{color:#dc2626 font-weight:700} :icon[rocket]
+:::
+:::
+
+## Interactive
+
+::: details title:"More" open
+Hidden text.
+:::
+
+::: tabs
+::: tab title:"Go"
+Go text.
+:::
+::: tab title:"PHP"
+PHP text.
+:::
+:::
+
+::: steps
+1. Install
+2. Write
+:::
+
+::: timeline
+- 2025: start
+- 2026: ship
+:::
+
+::: section background-color:#0f172a color:white
+::: center
+::: button href:https://example.com big new-tab
+Get it
+:::
+:::
+:::
+
+::: pagebreak

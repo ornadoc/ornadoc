@@ -1,0 +1,1 @@
+window.ORNA_SEARCH=[{"url":"./docs/guide.html","title":"Guide","text":"Guide Home Guide Back home ."},{"url":"./index.html","title":"Home","text":"Home Guide Home See the guide ."}];

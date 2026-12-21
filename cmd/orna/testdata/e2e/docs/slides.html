@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Deck">
+<title>Deck</title>
+<style>
+:root{--page-bg:#fff;--page-image:none;--page-size:cover;--page-pos:center;--page-repeat:no-repeat;--page-attach:fixed;--text:#1f2933;--muted:#556274;--accent:#4f46e5;--on-accent:#fff;--width:820px;
+--surface:#fff;--surface-2:#f1f5f9;--border:#e2e8f0;--code-bg:rgba(127,127,127,.14);
+--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html{background:var(--page-image) var(--page-pos)/var(--page-size) var(--page-repeat) var(--page-attach),var(--page-bg)}
+body{margin:0;color:var(--text);font:16px/1.65 var(--font)}
+.orna-page{max-width:var(--width);margin:0 auto;padding:48px 32px}
+h1,h2,h3,h4{line-height:1.25;margin:1.6em 0 .6em;break-after:avoid;page-break-after:avoid}h1{font-size:2.2em;margin-top:0}
+a{color:var(--accent)}img{max-width:100%}hr{border:0;border-top:1px solid var(--border);margin:2em 0}
+code{font:.9em ui-monospace,Menlo,Consolas,monospace;background:var(--code-bg);padding:.1em .35em;border-radius:4px}
+pre{background:#0d1117;color:#e6edf3;padding:16px;border-radius:10px;border:1px solid var(--border);overflow:auto;font-size:.9em;line-height:1.5}pre code{background:none;padding:0}
+blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid var(--accent);color:var(--muted)}
+table{border-collapse:collapse;width:100%;margin:1em 0}th,td{border:1px solid var(--border);padding:8px 12px;text-align:left}
+th{background:var(--surface-2)}
+[style*="background-image"]{background-size:cover;background-position:center}
+.orna-wide{overflow-x:auto;margin:1em 0}.orna-wide>table{margin:0}
+@media print{.orna-page{padding:0;max-width:none}.orna-wide{overflow:visible}}
+:root{color-scheme:light;--accent:#4f46e5;--border:#e2e8f0;--code-bg:rgba(127,127,127,.14);--muted:#556274;--on-accent:#ffffff;--page-bg:#ffffff;--surface:#ffffff;--surface-2:#f1f5f9;--text:#1f2933;}:root[data-theme=dark]{color-scheme:dark;--accent:#818cf8;--border:#26324d;--code-bg:rgba(148,163,184,.16);--muted:#94a3b8;--on-accent:#0b1120;--page-bg:#0b1120;--surface:#111a2e;--surface-2:#1a2540;--text:#e2e8f0;}.orna-deck{max-width:none;padding:0}
+.orna-slide{container-type:inline-size;aspect-ratio:16/9;width:min(100vw,177.78vh);width:min(100vw,177.78dvh);margin:0 auto;padding:5cqw 7cqw;
+font-size:2.3cqw;overflow:hidden;display:flex;flex-direction:column;justify-content:center;background:var(--page-image) var(--page-pos)/var(--page-size) var(--page-repeat),var(--page-bg);position:relative}
+.orna-slide .orna-chart svg,.orna-slide img{max-height:34cqw;width:auto;max-width:100%;display:block;margin:0 auto}.orna-slide .orna-chart{margin:.5em 0}
+.orna-slide h1{font-size:2.4em}.orna-slide h2{font-size:1.7em;margin-top:0}.orna-slide>:last-child{margin-bottom:0}
+@media screen{html,body{height:100%;height:100dvh;overflow:hidden}.orna-deck{height:100%;display:flex;align-items:center}
+.orna-slide{position:absolute;left:0;top:0;visibility:hidden}.orna-slide.orna-on{position:relative;visibility:visible}
+.orna-deck-n{position:fixed;right:14px;bottom:10px;font:12px system-ui;color:var(--muted)}}
+@media print{.orna-slide{width:1280px;height:720px;break-after:page}.orna-slide:last-of-type{break-after:auto}body>:not(.orna-deck){display:none}}@page{size:1280px 720px;margin:0}</style>
+</head><body><main id="page-slides" class="orna-page orna-deck">
+<section class="orna-slide"><h1 id="first-slide">First slide</h1>
+</section>
+<section class="orna-slide"><h2 id="second-slide">Second slide</h2>
+<ul>
+<li>point</li>
+</ul>
+</section>
+<section class="orna-slide"><h2 id="third-slide">Third slide</h2>
+</section>
+</main><script>(function(){var s=[].slice.call(document.querySelectorAll(".orna-slide"));if(!s.length)return;
+var n=document.createElement("div");n.className="orna-deck-n";document.body.appendChild(n);
+var i=Math.max(0,Math.min(s.length-1,(parseInt(location.hash.slice(1),10)||1)-1));
+function show(k){i=Math.max(0,Math.min(s.length-1,k));s.forEach(function(x,j){x.classList.toggle("orna-on",j===i)});
+n.textContent=(i+1)+" / "+s.length;history.replaceState(null,"","#"+(i+1))}
+document.addEventListener("keydown",function(e){if(["ArrowRight","PageDown"," ","Enter"].indexOf(e.key)>=0){show(i+1);e.preventDefault()}
+else if(["ArrowLeft","PageUp","Backspace"].indexOf(e.key)>=0){show(i-1);e.preventDefault()}
+else if(e.key==="Home")show(0);else if(e.key==="End")show(s.length-1)});
+document.addEventListener("click",function(e){if(!e.target.closest("a,button,input,summary"))show(e.clientX<innerWidth/3?i-1:i+1)});
+show(i)})();</script></body></html>

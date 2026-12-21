@@ -1,0 +1,166 @@
+<p><a href="https://ornadoc.com"><img src="https://ornadoc.com/logo.svg" alt="Ornadoc" height="56"></a></p>
+
+# Ornadoc
+
+[![CI](https://github.com/ornadoc/ornadoc/actions/workflows/ci.yml/badge.svg)](https://github.com/ornadoc/ornadoc/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/ornadoc/ornadoc.svg)](https://pkg.go.dev/github.com/ornadoc/ornadoc)
+[![Release](https://img.shields.io/github/v/release/ornadoc/ornadoc)](https://github.com/ornadoc/ornadoc/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Ornadoc is Markdown with page backgrounds, boxes, cards, grids, buttons, charts, sortable tables, diagrams and OpenAPI docs - rendered to standalone HTML, PDF or PowerPoint by a small Go library and the `orna` CLI. Documentation: [ornadoc.com](https://ornadoc.com).
+
+````
+---
+title: Quarterly Report
+theme:
+  background-color: #f4f1ea
+  accent: #6d28d9
+---
+
+::: section background:"linear-gradient(135deg, #4f46e5, #9333ea)" color:white
+# Quarterly Report 2026
+Plain **Markdown** works everywhere.
+:::
+
+::: grid 3
+::: card title:"Revenue" background-color:#eef2ff
+**$1.2M** - up 24%
+:::
+::: card title:"Churn"
+**2.1%**
+:::
+:::
+
+::: chart bar title:"Revenue vs Costs"
+labels: Q1, Q2, Q3, Q4
+Revenue: 820, 940, 1100, 1200
+Costs: 610, 650, 700, 720
+:::
+````
+
+See [`examples/demo.orna`](examples/demo.orna) and its output, [`demo.html`](examples/demo.html) and [`demo.pdf`](examples/demo.pdf). The [`examples`](examples) folder also has documents a sales or product team writes: a [client proposal](examples/proposal.orna), a [product page](examples/product-page.orna), a [monthly sales review](examples/sales-review.orna) from CSV files and a [pitch deck](examples/pitch.orna).
+
+- **Markdown first** - any `.md` file is a valid Ornadoc file (GFM tables, task lists and strikethrough included).
+- **One new rule to learn** - blocks open with `::: name` and close with `:::`, and they nest. Styling uses CSS names: `background-color:#eef color:#000`.
+- **Documents cannot inject HTML, CSS or JS** - raw HTML is escaped and style values are validated, so untrusted documents are safe to render. Pages only carry the scripts of Ornadoc and of plugins you installed, and only for the blocks they use, such as sortable tables and math.
+- **Charts without JavaScript** - charts render as inline SVG, so they work offline and in PDFs.
+- **Animation** - `animate:fade|pop|bounce|pulse|draw` and more on any block, with `animate-duration`, `animate-delay` and `animate-repeat`. A line chart draws point by point; slides replay their animations, PDFs show the final state ([docs](https://ornadoc.com/docs/animation.html), [example](examples/animations.orna)).
+- **Plugins** - add your own blocks and themes to the `orna` CLI with a `plugin.yaml`, no Go needed ([how to write one](https://ornadoc.com/dev/plugins.html)).
+- **Modular** - every block (`blocks/`) and every property group (`props/`) is its own file that registers itself. To add one, drop in a new file.
+
+## Install
+
+Download the binary for your system from the [releases page](https://github.com/ornadoc/ornadoc/releases) (Linux, macOS and Windows, on x86-64 and ARM), unpack it and put `orna` on your `PATH`. Or build it with Go 1.27+:
+
+```sh
+go install github.com/ornadoc/ornadoc/cmd/orna@latest
+```
+
+Check it with `orna version`. PDF export uses Chrome, Chromium or Edge. Ornadoc looks for them on `PATH` and in their usual install folders on macOS and Windows, or you can set `ORNA_CHROME=/path/to/chrome`.
+
+## Usage
+
+```sh
+orna build doc.orna                 # -> doc.html
+orna build doc.orna -o doc.pdf      # -> PDF
+orna build deck.orna -o deck.pptx   # slide deck -> editable PowerPoint
+orna build site/ -o dist/           # a whole website
+orna check docs/*.orna site/        # validate, exit 1 on any error (CI-friendly)
+orna preview doc.orna               # live preview at http://127.0.0.1:4321, reloads on save
+orna config -o .ornarc              # shared settings file with every option and its default
+orna plugin add ./my-plugin         # add blocks and themes from a plugin folder or git URL
+```
+
+`orna build -` reads from stdin and writes HTML to stdout. Run `orna help` for every command and flag, or see the [CLI reference](https://ornadoc.com/docs/cli.html).
+
+`orna preview` also serves the document's folder, so relative images work. It reloads when any file in that folder changes. Hidden files, and files a symlink points to outside the folder, are never served, and requests are only accepted from localhost.
+
+### Use it as a Go library
+
+```sh
+go get github.com/ornadoc/ornadoc
+```
+
+```go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/ornadoc/ornadoc"
+)
+
+func main() {
+	page, err := ornadoc.Render([]byte("# Hello\n\n::: box tip\nRendered by **Ornadoc**.\n:::\n"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile("hello.html", page, 0o644); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`Render` returns a complete HTML page. `RenderFile` reads a file and resolves its includes and images, `RenderWith` takes options, and `HTMLToPDF` prints a page to PDF. See the [package reference](https://pkg.go.dev/github.com/ornadoc/ornadoc).
+
+### PowerPoint and Google Slides
+
+`orna build deck.orna -o deck.pptx` exports the deck as a PowerPoint file you can edit. Google Slides (File > Import slides, or open the file from Drive) and Keynote open it too.
+
+| In Ornadoc | In PowerPoint |
+|----------|---------------|
+| First `#` or `##` heading | The slide title (a `#` heading makes a centered title slide) |
+| Paragraphs, lists, quotes, code | Editable text, with bold, italic, code and links kept |
+| Tables, ```` ```csv ````, `::: chart` | Editable tables (a chart becomes its data table) |
+| Local `.png`, `.jpg`, `.gif` images | Pictures |
+| Theme, `background-color`, `color`, `accent`, `background-image` | Slide colors and background |
+| Cards, boxes, grids | Their text, one after another |
+| Mermaid, math | Their source, as code text |
+
+It doesn't need Chrome. The look of cards, charts and diagrams is not kept: export to PDF for an exact copy. Excel and OpenAPI blocks, includes, SVG and remote images are left out, tables show their first 15 rows and 8 columns, and text that doesn't fit is made smaller.
+
+### Websites
+
+`orna build <folder>` builds a static site:
+
+- Every `.orna` and `.md` page becomes an `.html` page in the same subfolder. With `clean-urls: true` under `website:` in the `.ornarc`, `about.md` is written as `about/index.html` and linked as `about/`.
+- A page can choose its own address with `permalink: /hello/` in its front matter. Two pages with the same address are a build error.
+- Files starting with `_` are partials, for use with `::: include file:/_nav.orna`. They are not published.
+- Other files, such as images and CSV, are copied as they are. Hidden files and symlinks are skipped.
+- `::: search` adds a search box over every page, and `::: theme-toggle` a light/dark button.
+- If any page fails, nothing is written, and every error is reported.
+
+The [Ornadoc website](https://ornadoc.com) is built this way. See [Websites](https://ornadoc.com/docs/sites.html) and [Page addresses](https://ornadoc.com/docs/page-settings.html#page-addresses).
+
+## Documentation
+
+The full documentation is at [ornadoc.com](https://ornadoc.com), itself written in Ornadoc:
+
+- [Getting started](https://ornadoc.com/docs/getting-started.html)
+- [Page settings](https://ornadoc.com/docs/page-settings.html) - front matter, `.ornarc`, themes, PDF pages, SEO
+- [Blocks](https://ornadoc.com/docs/blocks.html), [inline elements](https://ornadoc.com/docs/inline.html) and [properties](https://ornadoc.com/docs/properties.html)
+- [Code, tables, diagrams and APIs](https://ornadoc.com/docs/fences.html) and [chart data](https://ornadoc.com/docs/data.html)
+- [Extending](https://ornadoc.com/dev/extending.html) with Go, or with [plugins](https://ornadoc.com/dev/plugins.html)
+- [Known limits](https://ornadoc.com/docs/limits.html)
+
+For editing, there is a [VS Code extension](https://ornadoc.com/vscode.html) with a live preview, errors as you type and snippets.
+
+## Contributing
+
+Issues and pull requests are welcome. Run the tests and check the examples before you send a change:
+
+```sh
+go test -race ./...
+go run ./cmd/orna check examples
+```
+
+CI runs the tests on Linux and macOS, exports a PDF with Chrome and builds the binaries. Pushing a tag like `v0.1.0` publishes them, with checksums, as a GitHub release.
+
+## Security
+
+Ornadoc is built to render untrusted documents, so please report vulnerabilities privately - see [SECURITY.md](SECURITY.md). Do not open a public issue.
+
+## License
+
+MIT - see [LICENSE](LICENSE).

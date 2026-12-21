@@ -1,0 +1,17 @@
+---
+title: Front matter
+theme:
+  name: dark
+  accent: "#123456"
+  max-width: 720px
+  --brand: "#db2777"
+pdf:
+  size: A4 landscape
+  footer-right: "{{company}} - page {page} of {pages}"
+vars:
+  company: Acme
+  year: 2026
+---
+# {{title}}
+
+Made by {{company}} in {{year}}. Code keeps `{{company}}` as written.

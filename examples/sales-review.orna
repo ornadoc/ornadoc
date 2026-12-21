@@ -1,0 +1,104 @@
+---
+title: Sales review - November 2026
+theme:
+  name: light
+  accent: #7c3aed
+  max-width: 960px
+pdf:
+  size: A4 landscape
+  margin: 12mm 14mm
+  header-left: {title}
+  header-right: {{company}} - internal
+  footer-right: Page {page} of {pages}
+vars:
+  company: Acme Corp
+  month: November 2026
+  status: ahead
+  target: 560
+  actual: 588
+---
+
+# Sales review :badge[{{ .month }}]
+
+{{ if eq .status "ahead" }}
+::: box success title:"Ahead of target"
+We closed **\${{actual}}k** against a target of **\${{target}}k**. Strongest month of the year, led by the US and two large EU wins.
+:::
+{{ else }}
+::: box warning title:"Behind target"
+We closed **\${{actual}}k** against a target of **\${{target}}k**. Recovery plan below.
+:::
+{{ end }}
+
+::: grid 4
+::: card title:"💰 Revenue" background-color:#f5f3ff
+**$588k** :badge[+8% vs Oct]{success}
+:::
+::: card title:"🎯 Target" background-color:#f5f3ff
+**105%** of $560k
+:::
+::: card title:"🤝 Deals won" background-color:#f5f3ff
+**23**, average $25.6k
+:::
+::: card title:"📈 Pipeline" background-color:#f5f3ff
+**$1.9M** :badge[3.2x coverage]{success}
+:::
+:::
+
+## Revenue
+
+::: grid 2
+::: chart area stacked title:"Revenue by region (k$)" src:revenue.csv
+:::
+::: chart bar title:"Target vs actual (k$)" colors:"#cbd5e1,#7c3aed"
+labels: Jul, Aug, Sep, Oct, Nov
+Target: 480, 490, 520, 540, 560
+Actual: 483, 491, 529, 550, 588
+:::
+:::
+
+## Pipeline
+
+::: grid 2
+::: chart bar title:"Pipeline by stage (k$)" colors:"#7c3aed"
+labels: Lead, Demo, Proposal, Negotiation, Won
+Value: 720, 480, 330, 260, 143
+:::
+::: chart donut title:"Why we lost deals"
+Price: 38
+Missing feature: 27
+Went with a competitor: 21
+No decision: 14
+:::
+:::
+
+```csv title:"Biggest open and recent deals (click a column to sort)" src:deals.csv
+```
+
+::: pagebreak
+
+## Teams
+
+::: tabs
+::: tab title:"🇪🇺 EU"
+**$221k**, 104% of target. Globex Retail is in final negotiation ($146k over two years) and should close before Christmas.
+:::
+::: tab title:"🇺🇸 US"
+**$288k**, 108% of target. Two new reps reached quota in their third month.
+:::
+::: tab title:"🌏 APAC"
+**$79k**, 94% of target. Long legal reviews slow deals down; we are testing a shorter contract.
+:::
+:::
+
+## Next month
+
+::: steps
+1. **Close Globex and Wayne Hotels** - $198k in negotiation, owners Sam and Jonas.
+2. **Fix price objections** - a 2-year discount for deals over $50k, approved by Finance.
+3. **APAC contract** - the short-form agreement goes live on Dec 8.
+:::
+
+::: details title:"How these numbers are counted"
+Revenue is booked when a contract is signed. Pipeline counts open deals with a close date in the next 90 days. Coverage is pipeline divided by next quarter's target.
+:::

@@ -1,0 +1,102 @@
+---
+title: Acme Analytics - Investor pitch
+layout: slides
+theme:
+  name: dark
+  accent: #38bdf8
+vars:
+  company: Acme Corp
+---
+::: center
+# Acme Analytics
+
+### Know your sales before the month ends
+
+{{company}} · Seed round 2027
+:::
+
+---
+
+## The problem
+
+::: grid 3
+::: card title:"⌛ 9 days late"
+Store managers see last week's sales in a spreadsheet.
+:::
+::: card title:"🧩 4 systems"
+POS, web shop, CRM and ERP - nothing adds up.
+:::
+::: card title:"🎲 Guesswork"
+Nobody knows where the month will land until it's over.
+:::
+:::
+
+---
+
+## Our solution
+
+One live dashboard for every sale, with a forecast you can trust.
+
+```mermaid
+flowchart LR
+  A[POS] --> D[Acme Analytics]
+  B[Shopify] --> D
+  C[Salesforce] --> D
+  D --> E[Live dashboard]
+  D --> F[Forecast and alerts]
+```
+
+---
+
+## Traction
+
+::: chart bar title:"Annual recurring revenue (k$), 2026" colors:"#38bdf8"
+labels: Q1, Q2, Q3, Q4
+ARR: 420, 780, 1350, 2100
+:::
+
+**5x ARR in a year** · 320 customers :badge[net revenue retention 128%]{success}
+
+---
+
+## Business model
+
+::: grid 3
+::: card title:"Starter"
+**$12** / seat / month
+:::
+::: card title:"Business"
+**$24** / seat / month - 70% of revenue
+:::
+::: card title:"Enterprise"
+**Custom** - average $90k a year
+:::
+:::
+
+Gross margin **82%** · Payback **9 months**
+
+---
+
+## The ask
+
+**Raising $6M** - 18 months of runway to reach $8M ARR.
+
+::: grid 3
+::: card title:"📣 45% Sales and marketing"
+Ten new reps in the US and EU.
+:::
+::: card title:"🛠️ 35% Product"
+Forecasts for every industry, more connectors.
+:::
+::: card title:"⚙️ 20% Operations"
+Support in every time zone, SOC 2 renewals.
+:::
+:::
+
+---
+
+::: center
+# Thank you
+
+hello@acme.example
+:::

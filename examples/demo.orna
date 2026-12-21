@@ -1,0 +1,242 @@
+---
+title: Quarterly Report 2026
+theme:
+  name: light
+  background-color: #f7f5f0
+  color: #1f2933
+  accent: #6d28d9
+  --brand: #be185d
+  max-width: 880px
+pdf:
+  size: A4
+  margin: 18mm 18mm
+  header-left: {title}
+  header-right: {{company}}
+  footer-right: Page {page} of {pages}
+vars:
+  company: Acme Corp
+  quarter: Q4 2026
+---
+
+::: cover background:"linear-gradient(135deg, #312e81, #6d28d9 55%, #db2777)" color:white
+# Quarterly Report 2026
+
+### {{company}} - {{quarter}}
+
+Everything you know from **Markdown** still works - plus covers, boxes, cards, charts, tables, diagrams, math and API docs. This file is `examples/demo.orna`.
+
+::: button href:https://github.com/ornadoc/ornadoc background-color:white color:#4f46e5
+Get Ornadoc
+:::
+:::
+
+::: toc depth:2 title:"In this report"
+
+::: include file:_disclaimer.orna
+
+## Summary
+
+Revenue reached **$1.2M** :badge[+31%]{success}, costs stayed flat :badge[stable]{neutral}, and APAC is :badge[behind plan]{warning}. Key numbers are :mark[highlighted]; the brand color is :span[var(--brand)]{color:var(--brand) font-weight:700}. Press :kbd[Ctrl+P] to print this page. :icon[rocket]
+
+::: grid 3
+::: card title:"💰 Revenue" background-color:#eef2ff
+**$1.2M** this quarter, up from $920k.
+:::
+::: card title:"👥 Customers" background-color:#ecfdf5
+**4,180** active, :badge[+640]{success} new.
+:::
+::: card title:"⏱️ Uptime" background-color:#fff7ed
+**99.97%**, one incident in October.
+:::
+:::
+
+::: box tip title:"Plain Markdown works"
+Lists, `code`, [links](https://example.com), tables, footnotes and task lists render as usual.
+
+- [x] Ship v1
+- [ ] Ship v2
+:::
+
+::: box warning title:"Heads up"
+Q4 numbers are not yet audited.
+:::
+
+## Charts
+
+::: chart bar title:"Revenue vs costs (k$)"
+labels: Q1, Q2, Q3, Q4
+Revenue: 820, 940, 1100, 1200
+Costs: 610, 650, 700, 720
+:::
+
+::: grid 2
+::: chart donut title:"Traffic sources"
+Search: 45
+Social: 25
+Direct: 20
+Email: 10
+:::
+::: chart line title:"Profit (k$), with a loss in February"
+labels: Jan, Feb, Mar, Apr, May
+Profit: 40, -15, 30, 65, 90
+:::
+::: chart area stacked title:"Revenue by region (from regions.csv)" src:regions.csv
+:::
+::: chart scatter title:"Deal size vs days to close"
+Enterprise: 30 90, 45 120, 60 150, 80 170
+SMB: 5 12, 8 20, 12 25, 15 30
+:::
+:::
+
+::: figure src:chart.svg caption:"A figure: any image with a caption, sized and aligned" width:70%
+
+::: pagebreak
+
+## Plan
+
+::: steps
+1. **Hire** - two engineers for the platform team in January.
+2. **Build** - the self-service dashboard, beta in March.
+3. **Launch** - public release with the spring campaign.
+:::
+
+::: timeline
+- **2024** - First customer.
+- **2025** - 1,000 customers, team of 12.
+- **2026** - Profitable, expansion to APAC.
+:::
+
+::: tabs
+::: tab title:"Engineering"
+Platform rewrite is 70% done. Next: billing and permissions.
+:::
+::: tab title:"Sales"
+Pipeline is $3.1M, mostly enterprise. Two deals expected in January.
+:::
+::: tab title:"Support"
+Median first reply: 38 minutes. Satisfaction: 96%.
+:::
+:::
+
+::: details title:"Methodology (click to open, always printed open)"
+Revenue is recognized monthly. Churn counts customers who cancelled in the quarter divided by customers at its start.
+:::
+
+::: section background-color:#0f172a color:#e2e8f0 border-radius:14px
+### A dark section
+
+Sections give any part of the page its own background, text color and spacing.
+:::
+
+## Formulas
+
+Growth is $g = \frac{R_{Q4} - R_{Q3}}{R_{Q3}} \approx 9\%$, and a price like $5 stays a price.
+
+```math
+\text{LTV} = \frac{\text{ARPA} \times \text{gross margin}}{\text{churn rate}}
+```
+
+::: pagebreak
+
+## Data
+
+```csv title:"Team"
+Name,Role,Salary,Start
+Ana Popescu,Engineer,"$95,000",2021-03-01
+Mihai Ionescu,Designer,"$78,000",2022-07-15
+Elena Radu,Manager,"$120,000",2019-11-04
+Andrei Pop,Engineer,"$88,500",2023-01-09
+```
+
+```excel title:"Pasted from a spreadsheet"
+Product	Units	Price
+Green tea	1200	4.5
+Coffee	3400	3.2
+Cocoa	800	5.1
+```
+
+```csv title:"From a file, not searchable" src:regions.csv search:false
+```
+
+## Code
+
+```go
+// Highlighted with inline colors, so PDFs keep them.
+func Render(src []byte) ([]byte, error) {
+	return render(src, "")
+}
+```
+
+```typescript
+const total = (items: number[]): number => items.reduce((a, b) => a + b, 0);
+```
+
+## Diagram
+
+```mermaid title:"How Ornadoc works"
+flowchart LR
+  A[.orna file] --> B(Parser)
+  B --> C{Block?}
+  C -->|Markdown| D[goldmark]
+  C -->|::: / fence| E[Registered handler]
+  D --> F[HTML page]
+  E --> F
+  F --> G[(PDF)]
+```
+
+::: pagebreak
+
+## API
+
+```openapi
+openapi: 3.0.3
+info:
+  title: Pet Store
+  version: 1.2.0
+  description: A sample API rendered **from the spec**.
+servers:
+  - url: https://api.example.com/v1
+tags:
+  - name: pets
+    description: Everything about pets
+paths:
+  /pets:
+    get:
+      tags: [pets]
+      summary: List pets
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}, description: Max items}
+      responses:
+        "200":
+          description: A list of pets
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Pet"}}
+    post:
+      tags: [pets]
+      summary: Create a pet
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Pet"}
+      responses:
+        "201": {description: Created}
+        "400": {description: Invalid input}
+  /pets/{id}:
+    delete:
+      tags: [pets]
+      summary: Delete a pet
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        "204": {description: Deleted}
+components:
+  schemas:
+    Pet:
+      type: object
+      required: [name]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string, description: The pet's name}
+        kind: {type: string, enum: [cat, dog, bird]}
+```

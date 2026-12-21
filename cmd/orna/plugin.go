@@ -1,0 +1,109 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/ornadoc/ornadoc/plugins"
+)
+
+// loadPlugins registers the installed plugins' blocks and themes.
+func loadPlugins() error {
+	dir, err := plugins.Dir()
+	if err != nil {
+		return err
+	}
+	return plugins.Load(dir)
+}
+
+// afterBuild runs the plugins' after-build commands on a built website.
+func afterBuild(site, out string) error {
+	dir, err := plugins.Dir()
+	if err != nil {
+		return err
+	}
+	return plugins.AfterBuild(dir, site, out, os.Stderr)
+}
+
+// pluginCmd runs `orna plugin list|add|remove`.
+func pluginCmd(args []string, out io.Writer) error {
+	dir, err := plugins.Dir()
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 1 && args[0] == "list":
+		ps, err := plugins.List(dir)
+		if err != nil {
+			return err
+		}
+		if len(ps) == 0 {
+			fmt.Fprintln(out, "no plugins installed in", dir)
+		}
+		for _, p := range ps {
+			fmt.Fprintln(out, strings.TrimSpace(p.Name+" "+p.Version+"\t"+p.Description))
+			if adds := summary(p); adds != "" {
+				fmt.Fprintln(out, "  "+adds)
+			}
+			if p.Source != "" {
+				fmt.Fprintln(out, "  from: "+p.Source)
+			}
+		}
+		return nil
+	case len(args) == 2 && args[0] == "add":
+		p, err := plugins.Add(args[1], dir)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "installed %s in %s\n", p.Name, p.Dir)
+		// Load it once now, so a clash with a built-in or another plugin shows up here, not at the next build.
+		if err := loadPlugins(); err != nil {
+			return fmt.Errorf("%w (run: orna plugin remove %s)", err, p.Name)
+		}
+		return nil
+	case len(args) == 2 && args[0] == "update":
+		old, p, err := plugins.Update(args[1], dir)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "updated %s %s -> %s\n", p.Name, cmp.Or(old.Version, "?"), cmp.Or(p.Version, "?"))
+		if err := loadPlugins(); err != nil {
+			return fmt.Errorf("%w (run: orna plugin remove %s)", err, p.Name)
+		}
+		return nil
+	case len(args) == 2 && args[0] == "remove":
+		if err := plugins.Remove(args[1], dir); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "removed", args[1])
+		return nil
+	}
+	return fmt.Errorf("usage: orna plugin list | add <folder|git-url> | update <name|folder|git-url> | remove <name>")
+}
+
+// summary is the plugin's blocks and themes, e.g. "blocks: note, quote  themes: forest".
+func summary(p *plugins.Plugin) string {
+	var parts []string
+	for _, kind := range []struct {
+		label string
+		names []string
+	}{{"blocks", keys(p.Blocks)}, {"themes", keys(p.Themes)}} {
+		if len(kind.names) > 0 {
+			parts = append(parts, kind.label+": "+strings.Join(kind.names, ", "))
+		}
+	}
+	if len(p.AfterBuild) > 0 {
+		parts = append(parts, "after-build: "+strings.Join(p.AfterBuild, " "))
+	}
+	return strings.Join(parts, "  ")
+}
+
+func keys[V any](m map[string]V) []string {
+	out := slices.Sorted(maps.Keys(m))
+	return out
+}

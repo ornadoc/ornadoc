@@ -1,0 +1,9 @@
+---
+vars:
+  who: the page
+---
+# Include and figure
+
+::: include file:_part.orna
+
+::: figure src:img.svg caption:"A figure" width:60% align:center

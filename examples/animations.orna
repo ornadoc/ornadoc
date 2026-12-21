@@ -1,0 +1,194 @@
+---
+title: Animations in Ornadoc
+layout: slides
+theme:
+  name: ocean
+---
+::: center animate:zoom animate-duration:1s
+# Animations :badge[slides]
+
+Add `animate:` to any block. Each slide replays its animations when you open it.
+
+Use :kbd[→] :kbd[←] or click to move between slides.
+:::
+
+---
+
+## A line chart, point by point
+
+::: chart line animate:draw animate-duration:4s title:"Monthly active users (k)"
+labels: Jan, Feb, Mar, Apr, May, Jun, Jul, Aug
+Users: 12, 18, 25, 31, 44, 52, 61, 75
+:::
+
+`animate:draw animate-duration:4s` - the 4 seconds are for the whole chart.
+
+---
+
+## Bars that grow, and repeat
+
+::: chart bar animate:draw animate-duration:3s animate-repeat:infinite title:"Revenue vs costs"
+labels: Q1, Q2, Q3, Q4
+Revenue: 820, 940, 1100, 1200
+Costs: 610, 650, 700, 720
+:::
+
+`animate-repeat:infinite` plays it again and again; `animate-repeat:3` plays it 3 times.
+
+---
+
+## Cards, one after another
+
+::: grid 3
+::: card title:"✍️ Write" animate:slide-up animate-duration:.6s
+Plain Markdown.
+:::
+::: card title:"🎬 Animate" animate:slide-up animate-duration:.6s animate-delay:.4s
+One property per block.
+:::
+::: card title:"📄 Export" animate:slide-up animate-duration:.6s animate-delay:.8s
+PDFs show the final slide.
+:::
+:::
+
+A growing `animate-delay` makes blocks appear in turn.
+
+---
+
+## Entrances
+
+::: grid 4
+::: box animate:fade animate-duration:1.5s animate-repeat:infinite
+`fade`
+:::
+::: box animate:zoom animate-duration:1.5s animate-repeat:infinite
+`zoom`
+:::
+::: box animate:pop animate-duration:1.5s animate-repeat:infinite
+`pop`
+:::
+::: box animate:blur animate-duration:1.5s animate-repeat:infinite
+`blur`
+:::
+::: box animate:flip animate-duration:1.5s animate-repeat:infinite
+`flip`
+:::
+::: box animate:rotate animate-duration:1.5s animate-repeat:infinite
+`rotate`
+:::
+::: box animate:bounce animate-duration:1.5s animate-repeat:infinite
+`bounce`
+:::
+::: box animate:slide-up animate-duration:1.5s animate-repeat:infinite
+`slide-up`
+:::
+::: box animate:slide-down animate-duration:1.5s animate-repeat:infinite
+`slide-down`
+:::
+::: box animate:slide-left animate-duration:1.5s animate-repeat:infinite
+`slide-left`
+:::
+::: box animate:slide-right animate-duration:1.5s animate-repeat:infinite
+`slide-right`
+:::
+::: box animate:pulse animate-duration:1.5s animate-repeat:infinite
+`pulse`
+:::
+:::
+
+Plus `draw` for charts.
+
+---
+
+## Wipes, rolls and swings
+
+::: grid 4
+::: box animate:drop animate-duration:1.5s animate-repeat:infinite
+`drop`
+:::
+::: box animate:expand animate-duration:1.5s animate-repeat:infinite
+`expand`
+:::
+::: box animate:unfold animate-duration:1.5s animate-repeat:infinite
+`unfold`
+:::
+::: box animate:wipe-right animate-duration:1.5s animate-repeat:infinite
+`wipe-right`
+:::
+::: box animate:wipe-left animate-duration:1.5s animate-repeat:infinite
+`wipe-left`
+:::
+::: box animate:wipe-up animate-duration:1.5s animate-repeat:infinite
+`wipe-up`
+:::
+::: box animate:wipe-down animate-duration:1.5s animate-repeat:infinite
+`wipe-down`
+:::
+::: box animate:roll animate-duration:1.5s animate-repeat:infinite
+`roll`
+:::
+::: box animate:swing animate-duration:1.5s animate-repeat:infinite
+`swing`
+:::
+::: box animate:skew animate-duration:1.5s animate-repeat:infinite
+`skew`
+:::
+:::
+
+---
+
+## Effects that draw the eye
+
+::: grid 3
+::: box animate:pulse animate-duration:1.5s animate-repeat:infinite
+`pulse`
+:::
+::: box animate:heartbeat animate-duration:1.5s animate-repeat:infinite
+`heartbeat`
+:::
+::: box animate:float animate-duration:1.5s animate-repeat:infinite
+`float`
+:::
+::: box animate:flash animate-duration:1.5s animate-repeat:infinite
+`flash`
+:::
+::: box animate:shake animate-duration:1.5s animate-repeat:infinite
+`shake`
+:::
+::: box animate:wobble animate-duration:1.5s animate-repeat:infinite
+`wobble`
+:::
+::: box animate:tada animate-duration:1.5s animate-repeat:infinite
+`tada`
+:::
+::: box animate:jello animate-duration:1.5s animate-repeat:infinite
+`jello`
+:::
+::: box animate:spin animate-duration:1.5s animate-repeat:infinite
+`spin`
+:::
+:::
+
+---
+
+## Pie, donut and scatter too
+
+::: grid 2
+::: chart donut animate:draw animate-duration:2.5s title:"Deals by region"
+Europe: 42
+Americas: 35
+Asia: 18
+Other: 5
+:::
+::: chart scatter animate:draw animate-duration:3s title:"Price vs sales"
+Deals: 10 32, 20 28, 30 25, 40 19, 50 15, 60 9
+:::
+:::
+
+---
+
+::: center animate:fade animate-duration:1.5s
+# Thank you
+
+`::: chart line animate:draw animate-duration:4s`
+:::

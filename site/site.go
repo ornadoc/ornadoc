@@ -1,0 +1,541 @@
+// Package site builds a folder of Ornadoc documents into a static website:
+// every .orna/.md page becomes .html (files starting with _ are partials for
+// ::: include), other files are copied, links between pages are rewritten,
+// and a search index is written for the ::: search block.
+package site
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/ornadoc/ornadoc/core"
+)
+
+// IsPage reports whether a file is a page (not a partial or other file).
+func IsPage(rel string) bool {
+	base := filepath.Base(rel)
+	ext := strings.ToLower(filepath.Ext(base))
+	return (ext == ".orna" || ext == ".md") && !strings.HasPrefix(base, "_")
+}
+
+// Routes maps every page ("docs/intro.md", slash form) to its URL from the
+// site root: "docs/intro.html", or "docs/intro/" with website: clean-urls,
+// or the page's permalink. "" is the home page.
+type Routes map[string]string
+
+// File is the output file of a URL: "docs/intro/" -> "docs/intro/index.html".
+func File(url string) string {
+	if url == "" || strings.HasSuffix(url, "/") {
+		return url + "index.html"
+	}
+	return url
+}
+
+var permalinkRe = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
+
+// LoadRoutes reads every page's front matter for its URL.
+func LoadRoutes(root string) (Routes, error) {
+	clean := false
+	if cfg := core.ConfigPath("", root); cfg != "" {
+		meta, err := core.LoadConfig(cfg)
+		if err != nil {
+			return nil, err
+		}
+		clean = meta["website.clean-urls"] == "true"
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	routes, owner := Routes{}, map[string]string{} // output file -> page
+	ids := map[string]string{}                     // page id -> page
+	err = walk(root, "", func(rel string) error {
+		if !IsPage(rel) {
+			return nil
+		}
+		src, err := r.ReadFile(rel)
+		if err != nil {
+			return err
+		}
+		meta, _, _ := core.SplitFrontMatter(strings.ReplaceAll(string(src), "\r\n", "\n"))
+		rel = filepath.ToSlash(rel)
+		url, err := pageURL(rel, meta["permalink"], clean)
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		if other, ok := owner[File(url)]; ok {
+			return fmt.Errorf("%s and %s are both published at /%s", other, rel, url)
+		}
+		// docs/intro.md and docs-intro.md would share page-docs-intro.
+		if id := core.PageID(rel); id != "" {
+			if other, ok := ids[id]; ok {
+				return fmt.Errorf("%s and %s both get the page id %s; rename one", other, rel, id)
+			}
+			ids[id] = rel
+		}
+		owner[File(url)], routes[rel] = rel, url
+		return nil
+	})
+	return routes, err
+}
+
+// pageURL is the URL of page rel, from its permalink if it has one.
+func pageURL(rel, permalink string, clean bool) (string, error) {
+	if permalink == "" {
+		stem := strings.TrimSuffix(rel, path.Ext(rel))
+		switch {
+		case !clean:
+			return stem + ".html", nil
+		case path.Base(stem) == "index":
+			return strings.TrimSuffix(stem, "index"), nil
+		}
+		return stem + "/", nil
+	}
+	if !permalinkRe.MatchString(permalink) {
+		return "", fmt.Errorf("permalink %q: start with / and use only letters, digits and . _ ~ / -", permalink)
+	}
+	url := strings.TrimPrefix(path.Clean(permalink), "/") // Clean of a rooted path cannot climb out with ..
+	if url == "_orna" || strings.HasPrefix(url, "_orna/") {
+		return "", fmt.Errorf("permalink %q: /_orna/ is reserved", permalink)
+	}
+	switch {
+	case url == "" || strings.HasSuffix(url, ".html"):
+	case strings.HasSuffix(permalink, "/") || clean:
+		url += "/"
+	default:
+		url += ".html"
+	}
+	return url, nil
+}
+
+// Clash reports page rel being published at the path of a file the site
+// copies as is (the page would overwrite it, or hide it in preview).
+func Clash(root, rel string, routes Routes) error {
+	out := File(routes[filepath.ToSlash(rel)])
+	for part := range strings.SplitSeq(out, "/") {
+		if strings.HasPrefix(part, ".") {
+			return nil // hidden files are not published
+		}
+	}
+	if st, err := os.Lstat(filepath.Join(root, filepath.FromSlash(out))); err == nil && st.Mode().IsRegular() {
+		return fmt.Errorf("%s is published at %s, which is already a file of the site", filepath.ToSlash(rel), out)
+	}
+	return nil
+}
+
+// RenderPage renders one page of the site rooted at root, as preview shows it.
+func RenderPage(root, rel string, routes Routes) (*core.Result, error) {
+	return renderPage(root, rel, routes, false)
+}
+
+// renderPage renders one page; with publish, ::: pages leaves out drafts. The
+// page is read through os.Root, so a symlink cannot pull in a file from outside the site.
+func renderPage(root, rel string, routes Routes, publish bool) (*core.Result, error) {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	src, err := r.ReadFile(rel)
+	if err != nil {
+		return nil, err
+	}
+	page := filepath.ToSlash(rel)
+	depth := strings.Count(File(routes[page]), "/")
+	return core.RenderWith(src, core.Options{
+		Dir: filepath.Dir(filepath.Join(root, rel)), Root: root,
+		Site: true, SiteRoot: strings.Repeat("../", depth), Page: page, Pages: routes,
+		HideDrafts: publish,
+	})
+}
+
+// Entry is one page in the search index.
+type Entry struct {
+	URL   string `json:"url"`
+	Title string `json:"title"`
+	Text  string `json:"text"`
+}
+
+var (
+	h1Re = regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`)
+)
+
+const maxIndexText = 4000 // characters of text per page in the search index
+
+func indexEntry(rel, url string, r *core.Result) Entry {
+	text := mainText(string(r.HTML))
+	title := r.Meta["title"]
+	if title == "" {
+		if m := h1Re.FindStringSubmatch(text); m != nil {
+			title = plain(m[1])
+		}
+	}
+	if title == "" {
+		title = rel
+	}
+	text = plain(dropElements(text))
+	n := 0
+	for i := range text { // cut at the rune limit without converting the whole text to runes
+		if n == maxIndexText {
+			text = text[:i]
+			break
+		}
+		n++
+	}
+	// "./": a page file named "javascript:x.orna" must stay a relative link.
+	return Entry{URL: "./" + url, Title: title, Text: text}
+}
+
+// mainText is what is inside the page's <main> element (to its last </main>).
+// String scans, not a regexp: this runs over every page of a site, and
+// regexps without a literal prefix walk the page byte by byte.
+func mainText(page string) string {
+	i := strings.Index(page, "<main")
+	if i < 0 {
+		return ""
+	}
+	j := strings.IndexByte(page[i:], '>')
+	if j < 0 {
+		return ""
+	}
+	start := i + j + 1
+	if end := strings.LastIndex(page, "</main>"); end >= start {
+		return page[start:end]
+	}
+	return ""
+}
+
+// dropTags are elements whose content is not text for the search index.
+var dropTags = [...]string{"script", "style", "svg", "pre"}
+
+var dropClosers = [...]string{"</script>", "</style>", "</svg>", "</pre>"}
+
+// dropElements replaces each <script>, <style>, <svg> and <pre> element,
+// up to the first closing tag of any of these kinds, with a space.
+func dropElements(s string) string {
+	var b strings.Builder
+	last := 0 // s[last:] is not written yet
+	// next[t] is where dropClosers[t] next starts, -1 if nowhere, -2 if not
+	// looked up yet: each closer is searched for once per element it closes,
+	// not once per element.
+	next := [len(dropClosers)]int{-2, -2, -2, -2}
+	firstClose := func(from int) int {
+		end := -1
+		for t, closer := range dropClosers {
+			if next[t] == -2 || next[t] >= 0 && next[t] < from {
+				next[t] = strings.Index(s[from:], closer)
+				if next[t] >= 0 {
+					next[t] += from
+				}
+			}
+			if e := next[t] + len(closer); next[t] >= 0 && (end < 0 || e < end) {
+				end = e
+			}
+		}
+		return end
+	}
+	for i := 0; ; i++ {
+		j := strings.IndexByte(s[i:], '<')
+		if j < 0 {
+			break
+		}
+		i += j
+		for _, tag := range dropTags {
+			rest := s[i+1:]
+			if !strings.HasPrefix(rest, tag) || len(rest) > len(tag) && isWordByte(rest[len(tag)]) {
+				continue
+			}
+			if end := firstClose(i); end >= 0 {
+				b.WriteString(s[last:i])
+				b.WriteByte(' ')
+				last = end
+				i = last - 1
+			}
+			break
+		}
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+func isWordByte(c byte) bool {
+	return c == '_' || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+}
+
+// plain is the text of HTML: tags become spaces, entities are decoded and
+// runs of whitespace become one space.
+func plain(s string) string {
+	return strings.TrimSpace(collapseSpace(html.UnescapeString(stripTags(s))))
+}
+
+// stripTags replaces each tag (< then at least one character then >) with a space.
+func stripTags(s string) string {
+	var b strings.Builder
+	last := 0 // s[last:] is not written yet
+	for i := 0; ; {
+		j := strings.IndexByte(s[i:], '<')
+		if j < 0 {
+			break
+		}
+		i += j
+		k := strings.IndexByte(s[i+1:], '>')
+		if k < 0 {
+			break // no tag can close any more
+		}
+		if k == 0 { // "<>" is not a tag
+			i++
+			continue
+		}
+		b.WriteString(s[last:i])
+		b.WriteByte(' ')
+		i += k + 2
+		last = i
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// collapseSpace turns each run of ASCII whitespace (\t \n \f \r and space,
+// what \s means in Go regexps) into one space.
+func collapseSpace(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	space := false
+	for i := range len(s) {
+		switch c := s[i]; c {
+		case ' ', '\t', '\n', '\f', '\r':
+			space = true
+		default:
+			if space {
+				b.WriteByte(' ')
+				space = false
+			}
+			b.WriteByte(c)
+		}
+	}
+	if space {
+		b.WriteByte(' ')
+	}
+	return b.String()
+}
+
+// SearchScript returns the search index as a script (works on file:// too).
+func SearchScript(entries []Entry) string {
+	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.URL, b.URL) })
+	data, _ := json.Marshal(entries)
+	return "window.ORNA_SEARCH=" + string(data) + ";"
+}
+
+// walk calls fn for every file under root except hidden ones and skip.
+func walk(root, skip string, fn func(rel string) error) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path != root && strings.HasPrefix(d.Name(), ".") || skip != "" && path == skip {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() || !d.Type().IsRegular() {
+			return nil // directories, symlinks and devices are not published
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		return fn(rel)
+	})
+}
+
+// rendered is one page of renderPages: its result, or why it failed.
+type rendered struct {
+	rel   string
+	res   *core.Result
+	entry Entry // the page in the search index, built here so it runs in parallel too
+	err   error
+	clash bool // err is from Clash, not from rendering
+}
+
+// renderPages renders pages concurrently, at most GOMAXPROCS at a time. The
+// results keep the order of rels, so reports and errors are the same on every
+// run. With publish, pages render as orna build writes them: a page published
+// over a file of the site fails (see Clash) and ::: pages leaves out drafts.
+func renderPages(root string, rels []string, routes Routes, publish bool) []rendered {
+	out := make([]rendered, len(rels))
+	sem := make(chan struct{}, runtime.GOMAXPROCS(0))
+	var wg sync.WaitGroup
+	for i, rel := range rels {
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			r := rendered{rel: rel}
+			if publish {
+				r.err = Clash(root, rel, routes)
+				r.clash = r.err != nil
+			}
+			if r.err == nil {
+				r.res, r.err = renderPage(root, rel, routes, publish)
+			}
+			if r.err == nil {
+				r.entry = indexEntry(rel, routes[filepath.ToSlash(rel)], r.res)
+			}
+			out[i] = r
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// pageFiles lists the pages under root, in walk order, skipping skip.
+func pageFiles(root, skip string) ([]string, error) {
+	var rels []string
+	err := walk(root, skip, func(rel string) error {
+		if IsPage(rel) {
+			rels = append(rels, rel)
+		}
+		return nil
+	})
+	return rels, err
+}
+
+// Check renders every page and reports each; it returns the failure count.
+func Check(root string, w io.Writer) (int, error) {
+	routes, err := LoadRoutes(root)
+	if err != nil {
+		fmt.Fprintf(w, "FAIL %s: %v\n", root, err)
+		return 1, nil
+	}
+	rels, err := pageFiles(root, "")
+	if err != nil {
+		return 0, err
+	}
+	failed := 0
+	for _, r := range renderPages(root, rels, routes, true) {
+		if r.err != nil {
+			failed++
+			fmt.Fprintf(w, "FAIL %s: %v\n", filepath.Join(root, r.rel), r.err)
+			continue
+		}
+		fmt.Fprintf(w, "ok   %s\n", filepath.Join(root, r.rel))
+	}
+	return failed, nil
+}
+
+// Build renders the site in src into out. Every page must render: errors
+// from all pages are reported together and nothing is written on failure.
+// Pages render concurrently, so plugin commands may run at the same time.
+func Build(src, out string, w io.Writer) error {
+	src, err := filepath.Abs(src)
+	if err != nil {
+		return err
+	}
+	out, err = filepath.Abs(out)
+	if err != nil {
+		return err
+	}
+	if out == src || strings.HasPrefix(src, out+string(filepath.Separator)) {
+		return fmt.Errorf("output %s must not be the source folder or contain it", out)
+	}
+	routes, err := LoadRoutes(src)
+	if err != nil {
+		return err
+	}
+	var pages, copies []string
+	err = walk(src, out, func(rel string) error {
+		if IsPage(rel) {
+			pages = append(pages, rel)
+		} else if ext := strings.ToLower(filepath.Ext(rel)); !strings.HasPrefix(filepath.Base(rel), "_") || ext != ".orna" && ext != ".md" {
+			copies = append(copies, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	files := map[string][]byte{} // output path -> content
+	entries := make([]Entry, 0, len(pages))
+	var errs []error
+	drafts := 0
+	for _, r := range renderPages(src, pages, routes, true) {
+		switch {
+		case r.clash:
+			errs = append(errs, r.err)
+		case r.err != nil:
+			errs = append(errs, fmt.Errorf("%s: %w", r.rel, r.err))
+		case r.res.Meta["draft"] == "true": // rendered all the same, so a broken draft still fails the build
+			drafts++
+		default:
+			url := routes[filepath.ToSlash(r.rel)]
+			files[filepath.FromSlash(File(url))] = r.res.HTML
+			for name, js := range r.res.Scripts {
+				files[filepath.FromSlash(name)] = []byte(js)
+			}
+			entries = append(entries, r.entry)
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	files[filepath.Join("_orna", "search-index.js")] = []byte(SearchScript(entries))
+	for rel, data := range files {
+		if err := writeFile(filepath.Join(out, rel), data); err != nil {
+			return err
+		}
+	}
+	for _, rel := range copies {
+		data, err := os.ReadFile(filepath.Join(src, rel))
+		if err != nil {
+			return err
+		}
+		if err := writeFile(filepath.Join(out, rel), data); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(w, "built %d pages, copied %d files into %s", len(entries), len(copies), out)
+	if drafts > 0 {
+		fmt.Fprintf(w, " (%d drafts left out)", drafts)
+	}
+	fmt.Fprintln(w)
+	return nil
+}
+
+func writeFile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+// Index renders every page of the site and returns the search index.
+// Pages that fail to render are left out.
+func Index(root string, routes Routes) []Entry {
+	rels, _ := pageFiles(root, "")
+	var entries []Entry
+	for _, r := range renderPages(root, rels, routes, false) {
+		if r.err == nil {
+			entries = append(entries, r.entry)
+		}
+	}
+	return entries
+}

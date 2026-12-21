@@ -1,0 +1,144 @@
+---
+title: Proposal - Acme Analytics for Globex
+theme:
+  max-width: 960px
+  name: light
+  accent: #0f766e
+  --brand: #0f766e
+pdf:
+  size: A4
+  margin: 18mm 18mm
+  header-left: {title}
+  header-right: Confidential
+  footer-left: {{company}}
+  footer-right: Page {page} of {pages}
+vars:
+  company: Acme Corp
+  client: Globex Retail
+  contact: Dana Whitfield
+  seats: 250
+  term: 24 months
+  discount: true
+  valid-until: January 31, 2027
+---
+
+::: cover background:"linear-gradient(135deg, #042f2e, #0f766e 60%, #14b8a6)" color:white
+### {{company}} :badge[Proposal]
+
+# Real-time sales analytics for {{client}}
+
+Prepared for **{{contact}}** · Valid until {{valid-until}}
+
+::: button href:mailto:sales@acme.example background-color:white color:#0f766e
+Reply to accept
+:::
+:::
+
+::: toc depth:2 title:"Contents"
+
+## Summary
+
+{{client}} runs 140 stores and three online shops, but sales numbers reach the regional managers **nine days late**, in spreadsheets. Acme Analytics brings every sale into one dashboard **within five minutes**, so managers can fix stock and staffing the same day.
+
+::: grid 3
+::: card title:"⏱️ 5 minutes" background-color:#f0fdfa
+From a sale at the till to the dashboard. Today: 9 days.
+:::
+::: card title:"📉 -18% stock-outs" background-color:#f0fdfa
+What similar retailers saw in their first two quarters.
+:::
+::: card title:"🚀 Live in 6 weeks" background-color:#f0fdfa
+A fixed plan, with your team trained before go-live.
+:::
+:::
+
+## What you told us
+
+- Store and online sales live in four systems that don't talk to each other.
+- Finance closes the month in 6 days; most of it is copying numbers.
+- Regional managers want their numbers on their phones, not in email attachments.
+
+::: box tip title:"Our goal"
+One trusted number for every store, every day - and the month closed in **two days**.
+:::
+
+## The plan
+
+::: steps
+1. **Connect** (weeks 1-2) - We connect your POS, Shopify and ERP. No changes to your systems.
+2. **Model** (weeks 3-4) - Your KPIs, store hierarchy and targets, agreed with Finance.
+3. **Roll out** (weeks 5-6) - Dashboards for 12 regions, phone access, training for 40 managers.
+4. **Grow** (ongoing) - A quarterly review with your account manager.
+:::
+
+::: timeline
+- **Feb 2** - Kick-off at your head office.
+- **Feb 27** - First live dashboard for the pilot region.
+- **Mar 16** - Go-live for every store.
+- **Jun 15** - First quarterly business review.
+:::
+
+::: pagebreak
+
+## Investment
+
+| Item | Quantity | Unit price | Total |
+|------|---------:|-----------:|------:|
+| Acme Analytics, Business plan | {{seats}} seats | $24 / month | $72,000 / year |
+| Onboarding and data connection | 1 | $18,000 | $18,000 |
+| Manager training (on site) | 2 days | $3,500 | $7,000 |
+| Premium support, 4-hour reply | 1 | included | $0 |
+
+{{ if .discount }}
+::: box success title:"Multi-year discount"
+Sign a {{term}} agreement before **{{valid-until}}** and the license is **15% off**: $61,200 a year instead of $72,000.
+:::
+{{ else }}
+Prices are for a 12-month agreement.
+{{ end }}
+
+::: chart bar title:"What you pay vs what it saves (k$, year 1)" colors:"#0f766e,#94a3b8"
+labels: Q1, Q2, Q3, Q4
+Savings: 10, 38, 52, 60
+Cost: 50, 12, 12, 12
+:::
+
+Savings are based on fewer stock-outs and four days less work for Finance each month, using {{client}}'s own 2026 numbers.
+
+## Why Acme
+
+::: grid 2
+::: card title:"🏬 Built for retail"
+320 retail customers, including three of the top ten in your market.
+:::
+::: card title:"🔒 Secure by default"
+SOC 2 Type II, data stored in the EU, single sign-on included.
+:::
+:::
+
+::: details title:"Terms"
+Billed yearly in advance. Payment within 30 days. The agreement renews unless either side cancels 60 days before the end of the term. Prices exclude VAT.
+:::
+
+## Next steps
+
+1. Reply to this proposal, or sign below.
+2. We send the agreement within one working day.
+3. We meet on **Feb 2** for the kick-off.
+
+::: grid 2
+::: card title:"For {{ .client }}"
+Name: ______________________
+
+Signature: ______________________
+
+Date: ______________________
+:::
+::: card title:"For {{ .company }}"
+Name: Sam Carter, Account Executive
+
+Signature: ______________________
+
+Date: ______________________
+:::
+:::
