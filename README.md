@@ -38,14 +38,14 @@ Costs: 610, 650, 700, 720
 :::
 ````
 
-See [`examples/demo.orna`](examples/demo.orna) and its output, [`demo.html`](examples/demo.html) and [`demo.pdf`](examples/demo.pdf). The [`examples`](examples) folder also has documents a sales or product team writes: a [client proposal](examples/proposal.orna), a [product page](examples/product-page.orna), a [monthly sales review](examples/sales-review.orna) from CSV files and a [pitch deck](examples/pitch.orna).
+See [`examples/demo.orna`](examples/demo.orna) and its output, [as a web page](https://ornadoc.com/examples/demo/) and [as a PDF](examples/demo.pdf). The [`examples`](examples) folder also has documents a sales or product team writes: a [client proposal](examples/proposal.orna), a [product page](examples/product-page.orna), a [monthly sales review](examples/sales-review.orna) from CSV files and a [pitch deck](examples/pitch.orna).
 
 - **Markdown first** - any `.md` file is a valid Ornadoc file (GFM tables, task lists and strikethrough included).
 - **One new rule to learn** - blocks open with `::: name` and close with `:::`, and they nest. Styling uses CSS names: `background-color:#eef color:#000`.
 - **Documents cannot inject HTML, CSS or JS** - raw HTML is escaped and style values are validated, so untrusted documents are safe to render. Pages only carry the scripts of Ornadoc and of plugins you installed, and only for the blocks they use, such as sortable tables and math.
 - **Charts without JavaScript** - charts render as inline SVG, so they work offline and in PDFs.
-- **Animation** - `animate:fade|pop|bounce|pulse|draw` and more on any block, with `animate-duration`, `animate-delay` and `animate-repeat`. A line chart draws point by point; slides replay their animations, PDFs show the final state ([docs](https://ornadoc.com/docs/animation.html), [example](examples/animations.orna)).
-- **Plugins** - add your own blocks and themes to the `orna` CLI with a `plugin.yaml`, no Go needed ([how to write one](https://ornadoc.com/dev/plugins.html)).
+- **Animation** - `animate:fade|pop|bounce|pulse|draw` and more on any block, with `animate-duration`, `animate-delay` and `animate-repeat`. A line chart draws point by point; slides replay their animations, PDFs show the final state ([docs](https://ornadoc.com/docs/animation/), [example](examples/animations.orna)).
+- **Plugins** - add your own blocks and themes to the `orna` CLI with a `plugin.yaml`, no Go needed ([how to write one](https://ornadoc.com/dev/plugins/)).
 - **Modular** - every block (`blocks/`) and every property group (`props/`) is its own file that registers itself. To add one, drop in a new file.
 
 ## Install
@@ -71,7 +71,7 @@ orna config -o .ornarc              # shared settings file with every option and
 orna plugin add ./my-plugin         # add blocks and themes from a plugin folder or git URL
 ```
 
-`orna build -` reads from stdin and writes HTML to stdout. Run `orna help` for every command and flag, or see the [CLI reference](https://ornadoc.com/docs/cli.html).
+`orna build -` reads from stdin and writes HTML to stdout. Run `orna help` for every command and flag, or see the [CLI reference](https://ornadoc.com/docs/cli/).
 
 `orna preview` also serves the document's folder, so relative images work. It reloads when any file in that folder changes. Hidden files, and files a symlink points to outside the folder, are never served, and requests are only accepted from localhost.
 
@@ -131,20 +131,20 @@ It doesn't need Chrome. The look of cards, charts and diagrams is not kept: expo
 - `::: search` adds a search box over every page, and `::: theme-toggle` a light/dark button.
 - If any page fails, nothing is written, and every error is reported.
 
-The [Ornadoc website](https://ornadoc.com) is built this way. See [Websites](https://ornadoc.com/docs/sites.html) and [Page addresses](https://ornadoc.com/docs/page-settings.html#page-addresses).
+The [Ornadoc website](https://ornadoc.com) is built this way. See [Websites](https://ornadoc.com/docs/sites/) and [Page addresses](https://ornadoc.com/docs/page-settings/#page-addresses).
 
 ## Documentation
 
 The full documentation is at [ornadoc.com](https://ornadoc.com), itself written in Ornadoc:
 
-- [Getting started](https://ornadoc.com/docs/getting-started.html)
-- [Page settings](https://ornadoc.com/docs/page-settings.html) - front matter, `.ornarc`, themes, PDF pages, SEO
-- [Blocks](https://ornadoc.com/docs/blocks.html), [inline elements](https://ornadoc.com/docs/inline.html) and [properties](https://ornadoc.com/docs/properties.html)
-- [Code, tables, diagrams and APIs](https://ornadoc.com/docs/fences.html) and [chart data](https://ornadoc.com/docs/data.html)
-- [Extending](https://ornadoc.com/dev/extending.html) with Go, or with [plugins](https://ornadoc.com/dev/plugins.html)
-- [Known limits](https://ornadoc.com/docs/limits.html)
+- [Getting started](https://ornadoc.com/docs/getting-started/)
+- [Page settings](https://ornadoc.com/docs/page-settings/) - front matter, `.ornarc`, themes, PDF pages, SEO
+- [Blocks](https://ornadoc.com/docs/blocks/), [inline elements](https://ornadoc.com/docs/inline/) and [properties](https://ornadoc.com/docs/properties/)
+- [Code, tables, diagrams and APIs](https://ornadoc.com/docs/fences/) and [chart data](https://ornadoc.com/docs/data/)
+- [Extending](https://ornadoc.com/dev/extending/) with Go, or with [plugins](https://ornadoc.com/dev/plugins/)
+- [Known limits](https://ornadoc.com/docs/limits/)
 
-For editing, there is a [VS Code extension](https://ornadoc.com/vscode.html) with a live preview, errors as you type and snippets.
+For editing, there is a [VS Code extension](https://ornadoc.com/vscode/) with a live preview, errors as you type and snippets.
 
 ## Contributing
 
