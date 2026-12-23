@@ -98,7 +98,7 @@ var pxPer = map[string]float64{"px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25
 // validated by pageSizeRe); empty keeps the 1280x720 default.
 func slideSizeCSS(size string) string {
 	if size == "" {
-		return `@page{size:1280px 720px;margin:0}`
+		size = "1280px 720px"
 	}
 	var w, h float64
 	f := strings.Fields(strings.ToLower(size))
@@ -110,18 +110,11 @@ func slideSizeCSS(size string) string {
 	} else {
 		w, h = lengthPx(f[0]), lengthPx(f[1])
 	}
-	r := w / h * 100
 	// Text follows width on 16:9 slides; taller slides get bigger text (sqrt of
 	// how much taller than 16:9 they are), so a portrait carousel stays readable.
-	// The slide's own font-size and padding can't use its cqw (that falls back to the
-	// viewport), so they are shares of the slide width: min(vw, vh) like width.
 	fs := 2.3 * math.Sqrt(math.Max(1, h/w*16/9))
-	fv := fs * r / 100
-	return fmt.Sprintf(`@page{size:%.6gpx %.6gpx;margin:0}.orna-slide{aspect-ratio:%.6g/%.6g;width:min(100vw,%.6gvh);width:min(100vw,%.6gdvh);`+
-		`font-size:min(%.3gvw,%.3gvh);font-size:min(%.3gvw,%.3gdvh);padding:min(5vw,%.3gvh) min(7vw,%.3gvh)}`+
-		// Print in px, so a preview that applies print rules in a bigger window (the editor's PDF view) still matches.
-		`@media print{.orna-slide{width:%.6gpx;height:%.6gpx;font-size:%.4gpx;padding:%.4gpx %.4gpx}}`,
-		w, h, w, h, r, r, fs, fv, fs, fv, 5*r/100, 7*r/100, w, h, fs*w/100, 5*w/100, 7*w/100)
+	return fmt.Sprintf(`@page{size:%.6gpx %.6gpx;margin:0}.orna-slide{width:%.6gpx;height:%.6gpx;font-size:%.4gpx;padding:%.4gpx %.4gpx}`,
+		w, h, w, h, fs*w/100, 5*w/100, 7*w/100)
 }
 
 // lengthPx turns a validated length like "285.75mm" into px.

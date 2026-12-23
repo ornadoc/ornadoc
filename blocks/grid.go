@@ -12,7 +12,7 @@ func init() {
 	d := core.Directive{Render: renderGrid,
 		CSS: `.orna-grid{display:grid;gap:18px;margin:1.2em 0;grid-template-columns:repeat(var(--cols,auto-fit),minmax(var(--col-min,200px),1fr))}
 .orna-grid>*{min-width:0;margin-top:0;margin-bottom:0}
-@media (max-width:640px){.orna-grid{grid-template-columns:1fr}}`}
+@media (max-width:640px){.orna-grid:where(:not(.orna-slide *)){grid-template-columns:1fr}}`}
 	core.Register("grid", d)
 	core.Register("columns", d)
 }

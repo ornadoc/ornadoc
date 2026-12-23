@@ -53,20 +53,22 @@ func (c *Context) renderSlides(body string, firstLine int) (string, error) {
 	return out.String(), nil
 }
 
-// Slides: 16:9, text scales with the slide (container units), one slide per
-// PDF page; on screen one at a time with keys / click / #n navigation.
+// Slides are laid out at their PDF page size (slideSizeCSS) and, on screen, scaled
+// as a whole to fit the window (--orna-fit), so a phone shows what the PDF does.
+// One slide per PDF page; on screen one at a time with keys / click / #n navigation.
 const slidesCSS = `.orna-deck{max-width:none;padding:0}
-.orna-slide{container-type:inline-size;aspect-ratio:16/9;width:min(100vw,177.78vh);width:min(100vw,177.78dvh);margin:0 auto;padding:5cqw 7cqw;
-font-size:2.3cqw;overflow:hidden;display:flex;flex-direction:column;justify-content:center;background:var(--page-image) var(--page-pos)/var(--page-size) var(--page-repeat),var(--page-bg);position:relative}
+.orna-slide{container-type:inline-size;margin:0 auto;-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow:hidden;display:flex;flex-direction:column;justify-content:center;background:var(--page-image) var(--page-pos)/var(--page-size) var(--page-repeat),var(--page-bg);position:relative}
 .orna-slide .orna-chart svg,.orna-slide img{max-height:34cqw;width:auto;max-width:100%;display:block;margin:0 auto}.orna-slide .orna-chart{margin:.5em 0}
 .orna-slide h1{font-size:2.4em}.orna-slide h2{font-size:1.7em;margin-top:0}.orna-slide>:last-child{margin-bottom:0}
-@media screen{html,body{height:100%;height:100dvh;overflow:hidden}.orna-deck{height:100%;display:flex;align-items:center}
-.orna-slide{position:absolute;left:0;top:0;visibility:hidden}.orna-slide.orna-on{position:relative;visibility:visible}
+@media screen{html,body{height:100%;height:100dvh;overflow:hidden}.orna-deck{position:relative;height:100%;overflow:hidden}
+.orna-slide{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--orna-fit,1));visibility:hidden}.orna-slide.orna-on{visibility:visible}
 .orna-deck-n{position:fixed;right:14px;bottom:10px;font:12px system-ui;color:var(--muted)}}
-@media print{.orna-slide{width:1280px;height:720px;break-after:page}.orna-slide:last-of-type{break-after:auto}body>:not(.orna-deck){display:none}}`
+@media print{.orna-slide{break-after:page}.orna-slide:last-of-type{break-after:auto}body>:not(.orna-deck){display:none}}`
 
 const slidesJS = `(function(){var s=[].slice.call(document.querySelectorAll(".orna-slide"));if(!s.length)return;
 var n=document.createElement("div");n.className="orna-deck-n";document.body.appendChild(n);
+var d=s[0].parentElement;function fit(){d.style.setProperty("--orna-fit",Math.min(d.clientWidth/s[0].offsetWidth,d.clientHeight/s[0].offsetHeight))}
+addEventListener("resize",fit);fit();
 var i=Math.max(0,Math.min(s.length-1,(parseInt(location.hash.slice(1),10)||1)-1));
 function show(k){i=Math.max(0,Math.min(s.length-1,k));s.forEach(function(x,j){x.classList.toggle("orna-on",j===i)});
 n.textContent=(i+1)+" / "+s.length;history.replaceState(null,"","#"+(i+1))}

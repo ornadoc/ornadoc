@@ -222,12 +222,12 @@ func TestSlides(t *testing.T) {
 	if n := strings.Count(s, `<section class="orna-slide">`); n != 3 {
 		t.Errorf("want 3 slides, got %d", n)
 	}
-	if !strings.Contains(s, `<h2 id="setext">Setext</h2>`) || !strings.Contains(s, "@page{size:1280px 720px;margin:0}") {
+	if !strings.Contains(s, `<h2 id="setext">Setext</h2>`) || !strings.Contains(s, "@page{size:1280px 720px;margin:0}.orna-slide{width:1280px;height:720px;font-size:29.44px;padding:64px 89.6px}") {
 		t.Error("setext heading or slide page size missing")
 	}
 	// pdf.size sets the slide size, e.g. a portrait LinkedIn carousel.
 	for size, want := range map[string]string{
-		`"1080px 1350px"`:  "@page{size:1080px 1350px;margin:0}.orna-slide{aspect-ratio:1080/1350;width:min(100vw,80vh);width:min(100vw,80dvh);font-size:min(3.43vw,2.74vh);font-size:min(3.43vw,2.74dvh);padding:min(5vw,4vh) min(7vw,5.6vh)}@media print{.orna-slide{width:1080px;height:1350px;font-size:37.03px;padding:54px 75.6px}}",
+		`"1080px 1350px"`:  "@page{size:1080px 1350px;margin:0}.orna-slide{width:1080px;height:1350px;font-size:37.03px;padding:54px 75.6px}",
 		`"A4 landscape"`:   "@page{size:1122.52px 793.701px;margin:0}",
 		`"8.5in 11in"`:     "@page{size:816px 1056px;margin:0}",
 		`"1080px 1080 px"`: "error",

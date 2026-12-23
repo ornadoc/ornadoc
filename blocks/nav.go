@@ -24,11 +24,13 @@ func init() {
 .orna-nav.sticky{position:sticky;top:8px;z-index:20;box-shadow:0 4px 16px rgba(15,23,42,.18)}
 html:has(.orna-nav.sticky){scroll-padding-top:80px}
 @media print{.orna-nav{display:none}}`,
-		// Marks the link to this page, or to the section index it is in.
+		// Marks the link to this page, or to the section index it is in, and brings it
+		// into view when custom CSS makes the menu a sideways scrolling row.
 		JS: `document.querySelectorAll(".orna-nav").forEach(function(nav){var here=location.href.split("#")[0].replace(/\/index\.html$/,"/"),best=null,len=0;
 nav.querySelectorAll("a[href]").forEach(function(a){var u=a.href.split("#")[0].replace(/\/index\.html$/,"/");
 if(u===here){best=a;len=1e9}else if(/\/$/.test(u)&&here.indexOf(u)===0&&u.length>len&&a!==nav.querySelector("a")){best=a;len=u.length}});
-if(best)best.setAttribute("aria-current",len===1e9?"page":"true")})`})
+if(best){best.setAttribute("aria-current",len===1e9?"page":"true");
+var u=best.closest("ul");if(u)u.scrollLeft+=best.getBoundingClientRect().left-u.getBoundingClientRect().left-u.clientWidth/3}})`})
 }
 
 func renderNav(ctx *core.Context, b *core.Block) (string, error) {
