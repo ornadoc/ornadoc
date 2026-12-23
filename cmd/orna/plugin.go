@@ -86,16 +86,19 @@ func pluginCmd(args []string, out io.Writer) error {
 	return fmt.Errorf("usage: orna plugin list | add <folder|git-url> | update <name|folder|git-url> | remove <name>")
 }
 
-// summary is the plugin's blocks and themes, e.g. "blocks: note, quote  themes: forest".
+// summary is what the plugin adds, e.g. "blocks: note, quote  themes: forest".
 func summary(p *plugins.Plugin) string {
 	var parts []string
 	for _, kind := range []struct {
 		label string
 		names []string
-	}{{"blocks", keys(p.Blocks)}, {"themes", keys(p.Themes)}} {
+	}{{"blocks", keys(p.Blocks)}, {"fences", keys(p.Fences)}, {"inlines", keys(p.Inlines)}, {"themes", keys(p.Themes)}} {
 		if len(kind.names) > 0 {
 			parts = append(parts, kind.label+": "+strings.Join(kind.names, ", "))
 		}
+	}
+	if len(p.Head) > 0 {
+		parts = append(parts, "head: "+strings.Join(p.Head, " "))
 	}
 	if len(p.AfterBuild) > 0 {
 		parts = append(parts, "after-build: "+strings.Join(p.AfterBuild, " "))

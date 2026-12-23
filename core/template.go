@@ -51,6 +51,11 @@ var (
 
 const maskOpen = "\x00{" // stands in for "{{" the template must not see
 
+const (
+	noValue     = "<no value>"     // what text/template prints for a missing value
+	maskNoValue = "<\x00no value>" // the same words written by the author, which stay
+)
+
 // work is what one page's templates have spent, includes counted in.
 type work struct{ bytes, items, rangeBody int }
 
@@ -173,7 +178,7 @@ func applyTemplate(body string, meta map[string]string, line int, w *work) (stri
 	if !strings.Contains(body, "{{") {
 		return body, nil // no actions: skip masking and parsing
 	}
-	masked := maskCode(body)
+	masked := strings.ReplaceAll(maskCode(body), noValue, maskNoValue)
 	if !templateRe.MatchString(masked) {
 		return body, nil
 	}
@@ -204,9 +209,12 @@ func applyTemplate(body string, meta map[string]string, line int, w *work) (stri
 		return "", templateErr(err, line)
 	}
 	// Helm does the same: a missing value prints nothing.
-	s := strings.ReplaceAll(out.String(), "<no value>", "")
-	return strings.ReplaceAll(s, maskOpen, "{{"), nil
+	s := strings.ReplaceAll(out.String(), noValue, "")
+	return unmask.Replace(s), nil
 }
+
+// unmask undoes maskCode and the maskNoValue swap.
+var unmask = strings.NewReplacer(maskOpen, "{{", maskNoValue, noValue)
 
 // maskCode hides "{{" inside code and plain {{name}} variables from the template.
 func maskCode(body string) string {

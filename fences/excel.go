@@ -23,7 +23,7 @@ func renderExcel(ctx *core.Context, b *core.Block) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return renderTable(b, rows)
+		return renderTable(ctx, b, rows)
 	}
 	sep := ','
 	if strings.Contains(b.Body, "\t") { // pasted cells are tab-separated
@@ -33,5 +33,5 @@ func renderExcel(ctx *core.Context, b *core.Block) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return renderTable(b, rows)
+	return renderTable(ctx, b, rows)
 }

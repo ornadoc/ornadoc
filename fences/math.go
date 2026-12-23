@@ -28,7 +28,8 @@ options:{ignoreHtmlClass:"orna-page",processHtmlClass:"orna-math",enableMenu:fal
 // Inline: $E = mc^2$ (like Pandoc: "$5 and $10" stays text), display: $$x^2$$
 func init() {
 	core.RegisterFence("math", core.Directive{Render: renderMath,
-		CSS: `.orna-math-block{margin:1.2em 0;text-align:center;overflow-x:auto;break-inside:avoid}`,
+		// overflow-y: MathJax's hidden screen-reader copy is taller than the block and would add a scrollbar.
+		CSS: `.orna-math-block{margin:1.2em 0;text-align:center;overflow-x:auto;overflow-y:hidden;break-inside:avoid}`,
 		// Lazy: joining the 2 MB script at startup cost every orna run ~1.6 ms.
 		LoadJS: sync.OnceValue(func() string { return mathConfig + mathJax })})
 	core.RegisterInlineSyntax('$', inlineMath)

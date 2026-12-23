@@ -1,10 +1,6 @@
 package blocks
 
-import (
-	"html"
-
-	"github.com/ornadoc/ornadoc/core"
-)
+import "github.com/ornadoc/ornadoc/core"
 
 // ::: details title:"Show the answer" open
 // Hidden until clicked. Printed PDFs open every section.
@@ -17,6 +13,9 @@ func init() {
 }
 
 func renderDetails(ctx *core.Context, b *core.Block) (string, error) {
+	if err := onlyWords(b.Args, "open"); err != nil {
+		return "", err
+	}
 	style, err := b.Style()
 	if err != nil {
 		return "", err
@@ -25,14 +24,16 @@ func renderDetails(ctx *core.Context, b *core.Block) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	title := b.Attrs["title"]
-	if title == "" {
-		title = "Details"
+	title := "Details"
+	if t := b.Attrs["title"]; t != "" {
+		if title, err = ctx.Inline(t); err != nil {
+			return "", err
+		}
 	}
 	open := ""
 	if b.Arg(0, "") == "open" {
 		open = " open"
 	}
-	return `<details class="orna-details"` + style + open + `><summary>` + html.EscapeString(title) + `</summary><div class="orna-details-body">` +
+	return `<details class="orna-details"` + style + open + `><summary>` + title + `</summary><div class="orna-details-body">` +
 		inner + `</div></details>`, nil
 }

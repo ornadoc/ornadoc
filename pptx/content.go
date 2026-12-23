@@ -63,7 +63,7 @@ var (
 
 	openRe   = regexp.MustCompile(`^\s*:{3,}\s*([A-Za-z][\w-]*)(.*)$`)
 	closeRe  = regexp.MustCompile(`^\s*:{3,}\s*$`)
-	fenceRe  = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*([\\w-]*)")
+	fenceRe  = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*([\\w-]*)[^`]*$")
 	titleRe  = regexp.MustCompile(`\btitle:(?:"([^"]*)"|(\S+))`)
 	srcRe    = regexp.MustCompile(`\bsrc:(?:"([^"]*)"|(\S+))`)
 	inlineRe = regexp.MustCompile(`:([a-z]+)\[([^\]\n]*)\](\{[^}\n]*\})?`)
@@ -162,7 +162,7 @@ func closingFence(lines []string, i int, marker string) int {
 			return j
 		}
 	}
-	return len(lines) - 1
+	return len(lines) // never closed: it runs to the end of the slide
 }
 
 func closingBlock(lines []string, start int) int {
@@ -230,7 +230,7 @@ func (b *builder) csvTable(body, opener string) {
 		}
 		body = string(data)
 	}
-	r := csv.NewReader(strings.NewReader(body))
+	r := csv.NewReader(strings.NewReader(strings.TrimPrefix(body, "\ufeff")))
 	r.FieldsPerRecord = -1
 	rows, err := r.ReadAll()
 	if err != nil || len(rows) == 0 {

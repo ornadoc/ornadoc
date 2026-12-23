@@ -67,13 +67,14 @@ orna build deck.orna -o deck.pptx   # slide deck -> editable PowerPoint
 orna build site/ -o dist/           # a whole website
 orna check docs/*.orna site/        # validate, exit 1 on any error (CI-friendly)
 orna preview doc.orna               # live preview at http://127.0.0.1:4321, reloads on save
+orna new report.orna -type report  # start from a template: doc, slides or report
 orna config -o .ornarc              # shared settings file with every option and its default
 orna plugin add ./my-plugin         # add blocks and themes from a plugin folder or git URL
 ```
 
 `orna build -` reads from stdin and writes HTML to stdout. Run `orna help` for every command and flag, or see the [CLI reference](https://ornadoc.com/docs/cli/).
 
-`orna preview` also serves the document's folder, so relative images work. It reloads when any file in that folder changes. Hidden files, and files a symlink points to outside the folder, are never served, and requests are only accepted from localhost.
+`orna preview` starts on the first free port from 4321 to 4340, so several previews can run at once; set `ORNA_PREVIEW_PORTS=9000-9019` to use another range, or `-addr` to pick one. It also serves the document's folder, so relative images work. A page without a favicon gets one that shows its file type (`.md` or `.orna`), in the preview only. It reloads when any file in that folder changes; the page checks every 250 ms, or as often as `-interval 50ms` says. Hidden files, and files a symlink points to outside the folder, are never served, and requests are only accepted from localhost.
 
 ### Use it as a Go library
 

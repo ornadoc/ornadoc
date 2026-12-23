@@ -3,19 +3,21 @@ package core
 import (
 	"fmt"
 	"html"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 var (
-	headingRe = regexp.MustCompile(`<h([1-6]) id="([^"]*)">(.*?)</h[1-6]>`)
+	headingRe = regexp.MustCompile(`(?s)<h([1-6]) id="([^"]*)">(.*?)</h[1-6]>`)
 	tagRe     = regexp.MustCompile(`<[^>]+>`)
 	// TOCPlaceholder is filled with the table of contents after rendering.
 	// Documents cannot produce it: their raw HTML is escaped.
-	tocRe = regexp.MustCompile(`<nav( id="[\w-]+")? class="orna-toc" data-depth="([1-6])" data-title="([^"]*)"></nav>`)
+	tocRe = regexp.MustCompile(`<nav( id="[\w-]+")?( style="[^"]*")? class="orna-toc" data-depth="([1-6])" data-title="([^"]*)"></nav>`)
 	// linkValueRe is a link value rewritten in site mode, up to its closing
 	// quote: "/docs/x.md#a" or "x.orna" (no scheme, no in-page "#a" link).
 	linkValueRe = regexp.MustCompile(`^(?:/[^/"][^"]*|/|[^":#/][^":]*)"`)
@@ -44,6 +46,7 @@ func postProcess(out string, c *Context) string {
 		out = mdTableRe.ReplaceAllString(out, `<div class="orna-wide">$0</div>`) // wide tables scroll, not the page
 	}
 	seen := map[string]bool{PageID(c.opts.Page): true} // a heading must not take the page's id
+	maps.Copy(seen, c.ids)                             // nor an id: set on a block
 	var hs []heading
 	out = replaceSubmatches(headingRe, out, func(m []string) string {
 		id := m[2]
@@ -57,12 +60,16 @@ func postProcess(out string, c *Context) string {
 	})
 	if strings.Contains(out, `class="orna-toc"`) {
 		out = replaceSubmatches(tocRe, out, func(m []string) string {
-			depth, _ := strconv.Atoi(m[2])
-			return strings.Replace(buildTOC(hs, depth, m[3]), "<nav", "<nav"+m[1], 1)
+			depth, _ := strconv.Atoi(m[3])
+			return strings.Replace(buildTOC(hs, depth, m[4]), "<nav", "<nav"+m[1]+m[2], 1)
 		})
 	}
 	if c.opts.Site {
-		out = rewriteLinks(out, c.opts)
+		out = rewriteLinks(out, c.opts, func(link string) {
+			if !slices.Contains(c.missing, link) {
+				c.missing = append(c.missing, link)
+			}
+		})
 	}
 	return out
 }
@@ -116,7 +123,8 @@ func buildTOC(hs []heading, depth int, title string) string {
 // .html) and makes root links ("/docs/") relative to the page, so the site
 // works from any folder or file://. A page written outside its source folder
 // (clean URLs, permalink) gets its relative links re-based on the site root.
-func rewriteLinks(out string, o Options) string {
+// missing is called with each link to a page the site does not have.
+func rewriteLinks(out string, o Options, missing func(link string)) string {
 	root := o.SiteRoot
 	if root == "" {
 		root = "./" // "/javascript:x" on a top-level page must not become "javascript:x"
@@ -130,28 +138,32 @@ func rewriteLinks(out string, o Options) string {
 		}
 	}
 	return eachLink(out, func(attr, u string) string {
-		p, frag, _ := strings.Cut(u, "#")
+		p, tail := u, "" // tail is the ?query and #anchor
+		if i := strings.IndexAny(u, "?#"); i >= 0 {
+			p, tail = u[:i], u[i:]
+		}
+		if p == "" {
+			return u
+		}
 		target := path.Join(dir, p)
-		if strings.HasPrefix(u, "/") {
-			u, target = root+u[1:], p[1:]
+		if strings.HasPrefix(p, "/") {
+			p, target = root+p[1:], p[1:]
 		} else {
-			u = base + u
+			p = base + p
 		}
 		if attr == "href" {
-			p, frag, _ = strings.Cut(u, "#")
 			if t, err := url.PathUnescape(target); err == nil {
 				target = t
 			}
 			if strings.HasSuffix(p, "/") {
 				target = path.Join(target, "index")
 			}
-			p = pageLink(p, path.Clean(target), root, o.Pages)
-			u = p
-			if frag != "" {
-				u += "#" + frag
+			var ok bool
+			if p, ok = pageLink(p, path.Clean(target), root, o.Pages); !ok {
+				missing(html.UnescapeString(u))
 			}
 		}
-		return u
+		return p + tail
 	})
 }
 
@@ -194,27 +206,28 @@ func eachLink(s string, fn func(attr, u string) string) string {
 }
 
 // pageLink maps the link p, whose source path is target ("docs/index" for a
-// folder link), to the page's URL.
-func pageLink(p, target, root string, pages map[string]string) string {
+// folder link), to the page's URL. ok is false for a page not in pages.
+func pageLink(p, target, root string, pages map[string]string) (link string, ok bool) {
 	folder := strings.HasSuffix(p, "/")
 	for _, ext := range []string{".orna", ".md"} {
-		if !folder && !strings.HasSuffix(p, ext) {
+		if !folder && !strings.EqualFold(path.Ext(p), ext) {
 			continue
 		}
 		key := target
 		if folder {
 			key += ext
 		}
+		url, found := pages[key]
 		// A page at its plain .html URL keeps the link as written (relative).
-		if url, ok := pages[key]; ok && url != strings.TrimSuffix(key, ext)+".html" {
-			return root + url
+		if found && url != key[:len(key)-len(ext)]+".html" {
+			return root + url, true
 		}
 		if !folder {
-			return strings.TrimSuffix(p, ext) + ".html"
+			return p[:len(p)-len(ext)] + ".html", found || pages == nil
 		}
 	}
 	if folder {
-		return p + "index.html"
+		return p + "index.html", true
 	}
-	return p
+	return p, true
 }

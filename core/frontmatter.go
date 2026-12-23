@@ -110,6 +110,16 @@ func keyList(m map[string]string) string {
 	return strings.Join(keys, ", ")
 }
 
+// ExpandVars replaces each {{name}} in s with its variable; unknown names stay.
+func ExpandVars(s string, meta map[string]string) string {
+	return headerVarRe.ReplaceAllStringFunc(s, func(m string) string {
+		if v, ok := Var(meta, headerVarRe.FindStringSubmatch(m)[1]); ok {
+			return v
+		}
+		return m
+	})
+}
+
 // Var returns the variable {{name}}: from vars:, else the title for {{title}}.
 func Var(meta map[string]string, name string) (string, bool) {
 	if v, ok := meta["vars."+name]; ok {

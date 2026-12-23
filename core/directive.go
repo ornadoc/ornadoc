@@ -1,7 +1,6 @@
 package core
 
 import (
-	"bytes"
 	"fmt"
 	"html"
 	"maps"
@@ -112,6 +111,7 @@ type Context struct {
 	included int             // includes rendered so far on this page
 	mdLine   int             // source line of the Markdown being converted, for inline errors
 	ids      map[string]bool // ids set with id: on this page's blocks
+	missing  []string        // links to pages the site does not have
 	work     *work           // template budget of the page, shared by its includes
 }
 
@@ -133,10 +133,13 @@ func (c *Context) HideDrafts() bool { return c.opts.HideDrafts }
 // Meta returns a front matter value ("" if missing).
 func (c *Context) Meta(key string) string { return c.meta[key] }
 
+// Vars replaces {{name}} variables in plain text, such as a block's title.
+func (c *Context) Vars(s string) string { return ExpandVars(s, c.meta) }
+
 // Markdown renders plain Markdown (no ::: blocks) to HTML; raw HTML is escaped.
 func (c *Context) Markdown(src string) (string, error) {
-	var buf bytes.Buffer
-	err := c.md.Convert([]byte(src), &buf)
+	var buf strings.Builder
+	err := c.convert(src, &buf)
 	return buf.String(), err
 }
 

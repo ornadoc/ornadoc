@@ -11,6 +11,7 @@ import (
 	"html"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -141,6 +142,10 @@ func RenderPage(root, rel string, routes Routes) (*core.Result, error) {
 	return renderPage(root, rel, routes, false)
 }
 
+// notFoundURL is the page web servers show for a missing address, at any depth:
+// its links start at the domain's root.
+const notFoundURL = "404.html"
+
 // renderPage renders one page; with publish, ::: pages leaves out drafts. The
 // page is read through os.Root, so a symlink cannot pull in a file from outside the site.
 func renderPage(root, rel string, routes Routes, publish bool) (*core.Result, error) {
@@ -154,10 +159,13 @@ func renderPage(root, rel string, routes Routes, publish bool) (*core.Result, er
 		return nil, err
 	}
 	page := filepath.ToSlash(rel)
-	depth := strings.Count(File(routes[page]), "/")
+	siteRoot := strings.Repeat("../", strings.Count(File(routes[page]), "/"))
+	if publish && routes[page] == notFoundURL {
+		siteRoot = "/"
+	}
 	return core.RenderWith(src, core.Options{
 		Dir: filepath.Dir(filepath.Join(root, rel)), Root: root,
-		Site: true, SiteRoot: strings.Repeat("../", depth), Page: page, Pages: routes,
+		Site: true, SiteRoot: siteRoot, Page: page, Pages: routes,
 		HideDrafts: publish,
 	})
 }
@@ -173,7 +181,7 @@ var (
 	h1Re = regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`)
 )
 
-const maxIndexText = 4000 // characters of text per page in the search index
+const maxIndexText = 20000 // characters of text per page in the search index
 
 func indexEntry(rel, url string, r *core.Result) Entry {
 	text := mainText(string(r.HTML))
@@ -438,12 +446,21 @@ func Check(root string, w io.Writer) (int, error) {
 			continue
 		}
 		fmt.Fprintf(w, "ok   %s\n", filepath.Join(root, r.rel))
+		warnMissing(w, filepath.Join(root, r.rel), r.res)
 	}
 	return failed, nil
 }
 
+// warnMissing reports a page's links to pages that do not exist.
+func warnMissing(w io.Writer, name string, res *core.Result) {
+	for _, link := range res.Missing {
+		fmt.Fprintf(w, "warn %s: link to %s, which is not a page of the site\n", name, link)
+	}
+}
+
 // Build renders the site in src into out. Every page must render: errors
 // from all pages are reported together and nothing is written on failure.
+// Files an earlier build of src wrote that are gone now are removed from out.
 // Pages render concurrently, so plugin commands may run at the same time.
 func Build(src, out string, w io.Writer) error {
 	src, err := filepath.Abs(src)
@@ -476,7 +493,7 @@ func Build(src, out string, w io.Writer) error {
 	files := map[string][]byte{} // output path -> content
 	entries := make([]Entry, 0, len(pages))
 	var errs []error
-	drafts := 0
+	var drafts []string // where drafts would be: an earlier build may have published them
 	for _, r := range renderPages(src, pages, routes, true) {
 		switch {
 		case r.clash:
@@ -484,40 +501,69 @@ func Build(src, out string, w io.Writer) error {
 		case r.err != nil:
 			errs = append(errs, fmt.Errorf("%s: %w", r.rel, r.err))
 		case r.res.Meta["draft"] == "true": // rendered all the same, so a broken draft still fails the build
-			drafts++
+			drafts = append(drafts, filepath.FromSlash(File(routes[filepath.ToSlash(r.rel)])))
 		default:
+			warnMissing(w, r.rel, r.res)
 			url := routes[filepath.ToSlash(r.rel)]
 			files[filepath.FromSlash(File(url))] = r.res.HTML
 			for name, js := range r.res.Scripts {
-				files[filepath.FromSlash(name)] = []byte(js)
+				if name = filepath.FromSlash(name); files[name] == nil { // shared by many pages: copy it once
+					files[name] = []byte(js)
+				}
 			}
-			entries = append(entries, r.entry)
+			if url != notFoundURL {
+				entries = append(entries, r.entry)
+			}
 		}
 	}
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 	files[filepath.Join("_orna", "search-index.js")] = []byte(SearchScript(entries))
-	for rel, data := range files {
-		if err := writeFile(filepath.Join(out, rel), data); err != nil {
-			return err
-		}
-	}
 	for _, rel := range copies {
-		data, err := os.ReadFile(filepath.Join(src, rel))
-		if err != nil {
-			return err
-		}
-		if err := writeFile(filepath.Join(out, rel), data); err != nil {
-			return err
+		if _, ok := files[rel]; ok {
+			return fmt.Errorf("%s would replace a file the build generates: rename it", rel)
 		}
 	}
-	fmt.Fprintf(w, "built %d pages, copied %d files into %s", len(entries), len(copies), out)
-	if drafts > 0 {
-		fmt.Fprintf(w, " (%d drafts left out)", drafts)
+	written := slices.Concat(slices.Collect(maps.Keys(files)), copies)
+	if err := syncManifest(src, out, written, drafts); err != nil {
+		return err
+	}
+	if err := inParallel(written, func(rel string) error {
+		data, ok := files[rel]
+		if !ok {
+			var err error
+			if data, err = os.ReadFile(filepath.Join(src, rel)); err != nil {
+				return err
+			}
+		}
+		return writeFile(filepath.Join(out, rel), data)
+	}); err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "built %d pages, copied %d files into %s", len(pages)-len(drafts), len(copies), out)
+	if len(drafts) > 0 {
+		fmt.Fprintf(w, " (%d drafts left out)", len(drafts))
 	}
 	fmt.Fprintln(w)
 	return nil
+}
+
+// inParallel runs fn for every item, at most GOMAXPROCS at a time, and
+// returns the errors joined in the order of items.
+func inParallel(items []string, fn func(string) error) error {
+	errs := make([]error, len(items))
+	sem := make(chan struct{}, runtime.GOMAXPROCS(0))
+	var wg sync.WaitGroup
+	for i, item := range items {
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			errs[i] = fn(item)
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 func writeFile(path string, data []byte) error {

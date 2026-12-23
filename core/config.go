@@ -57,7 +57,7 @@ func LoadConfig(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	src := strings.ReplaceAll(string(data), "\r\n", "\n")
+	src := strings.TrimPrefix(strings.ReplaceAll(string(data), "\r\n", "\n"), bom)
 	if !strings.HasPrefix(src, "---\n") {
 		src = "---\n" + src + "\n---\n"
 	}

@@ -6,7 +6,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
-.PHONY: help build install run test race cover bench fmt fmt-check vet lint examples pdf golden ci clean
+.PHONY: help build install run test test-raw cover-html race cover bench fmt fmt-check vet lint examples pdf golden ci clean
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -20,8 +20,14 @@ install: ## Install orna into $GOBIN (or ~/go/bin)
 run: build ## Run orna with ARGS, e.g. make run ARGS="build examples/demo.orna"
 	./$(BIN) $(ARGS)
 
-test: ## Run the tests
+test: ## Run the tests: per-package counts, failures, coverage and least covered functions
+	@scripts/test.sh
+
+test-raw: ## Run the tests with plain go test output
 	go test ./...
+
+cover-html: ## Open the coverage report from the last test run in a browser
+	go tool cover -html=coverage.out
 
 race: ## Run the tests with the race detector, as CI does
 	go test -race ./...

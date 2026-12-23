@@ -132,6 +132,9 @@ func TestPreviewRefusesOtherSites(t *testing.T) {
 }
 
 func TestWithReloadAfterInlineScripts(t *testing.T) {
+	if !strings.Contains(string(withReload([]byte("<body></body>"))), "setTimeout(check,250)") {
+		t.Error("pages must check every 250 ms by default")
+	}
 	got := string(withReload([]byte(`<body><script>x="</body>"</script></body></html>`)))
 	if !strings.HasPrefix(got, `<body><script>x="</body>"</script><script>`) || !strings.HasSuffix(got, "</script></body></html>") {
 		t.Errorf("got %.120s", got)

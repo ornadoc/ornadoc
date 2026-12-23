@@ -20,6 +20,9 @@ func renderBox(ctx *core.Context, b *core.Block) (string, error) {
 	if !boxTypes[kind] {
 		return "", fmt.Errorf("unknown box type %q (note, info, tip, success, warning, danger)", kind)
 	}
+	if len(b.Args) > 1 {
+		return "", onlyWords(b.Args[1:])
+	}
 	return wrapDiv(ctx, b, "orna-box "+kind)
 }
 

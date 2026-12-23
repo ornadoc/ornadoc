@@ -32,6 +32,9 @@ if(best)best.setAttribute("aria-current",len===1e9?"page":"true")})`})
 }
 
 func renderNav(ctx *core.Context, b *core.Block) (string, error) {
+	if err := onlyWords(b.Args, "sticky"); err != nil {
+		return "", err
+	}
 	style, err := b.Style()
 	if err != nil {
 		return "", err

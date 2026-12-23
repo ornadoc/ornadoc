@@ -88,6 +88,9 @@ func convert(n *yaml.Node, budget *int, depth int) (any, error) {
 		}
 		return l, nil
 	}
+	if tag := n.ShortTag(); tag == "!!float" || tag == "!!timestamp" {
+		return n.Value, nil // as written: version 1.10 is not 1.1
+	}
 	var v any
 	if err := n.Decode(&v); err != nil {
 		return nil, fmt.Errorf("line %d: %w", n.Line, err)

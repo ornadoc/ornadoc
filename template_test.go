@@ -23,6 +23,7 @@ func TestTemplates(t *testing.T) {
 		{"wraps blocks", "{{ if .env }}\n::: box warning\nOnly in {{ .env }}\n:::\n{{ end }}", []string{"orna-box", "Only in prod"}, nil},
 		{"code is left alone", "{{ if .env }}x{{ end }}\n\n`{{ if .a }}`\n\n```yaml\nname: {{ .Values.name }}\n{{- if .x }}\n```\n",
 			[]string{"{{ if .a }}", ".Values.name", "if .x"}, nil},
+		{"default over false and empty list", "[{{ default \"off\" .draft }}] [{{ default \"none\" (split \",\" \"\") }}] [{{ if empty .nope }}E{{ end }}]", []string{"[off] [none] [E]"}, nil},
 		{"no template logic: untouched", "Vue: {{ count }} and {{ x + 1 }}", []string{"{{ count }}", "{{ x + 1 }}"}, nil},
 	}
 	for _, tc := range tests {

@@ -1,0 +1,30 @@
+---
+title: __TITLE__
+theme:
+  name: light
+---
+# __TITLE__
+
+A short introduction: what this document is about and who it is for.
+
+::: toc
+:::
+
+## Overview
+
+Write in plain **Markdown**. Add boxes, cards, charts and more with `:::` blocks.
+
+::: box info title:"Tip"
+Run `orna preview __FILE__` to see the page update as you save.
+:::
+
+## Details
+
+- First point
+- Second point
+- Third point
+
+| Item | Value |
+|------|-------|
+| One  | 1     |
+| Two  | 2     |

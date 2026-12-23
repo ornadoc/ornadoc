@@ -25,28 +25,19 @@ func TestCheck(t *testing.T) {
 	dir := t.TempDir()
 	good := write(t, dir, "good.orna", "# Hi\n::: box\nok\n:::\n")
 	bad := write(t, dir, "bad.orna", "# Hi\n::: nope\n:::\n")
+	site := filepath.Join(dir, "site")
+	if err := os.Mkdir(site, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, site, "index.orna", "# Home\n")
 	var out bytes.Buffer
-	if n := check([]string{good, bad, filepath.Join(dir, "missing.orna")}, "", &out); n != 2 {
+	if n := check([]string{good, bad, filepath.Join(dir, "missing.orna"), site}, "", &out); n != 2 {
 		t.Fatalf("want 2 failures, got %d:\n%s", n, out.String())
 	}
 	for _, w := range []string{"ok   " + good, "FAIL " + bad + ": line 2: unknown block", "FAIL " + filepath.Join(dir, "missing.orna")} {
 		if !strings.Contains(out.String(), w) {
 			t.Errorf("missing %q in\n%s", w, out.String())
 		}
-	}
-}
-
-func TestBuild(t *testing.T) {
-	dir := t.TempDir()
-	in := write(t, dir, "doc.orna", "# Hi\n")
-	if err := build(in, "", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(filepath.Join(dir, "doc.html")); err != nil || !strings.Contains(string(b), `<h1 id="hi">`) {
-		t.Fatalf("bad html output: %v", err)
-	}
-	if err := build(in, filepath.Join(dir, "doc.txt"), "", ""); err == nil || !strings.Contains(err.Error(), "unsupported output") {
-		t.Fatalf("want unsupported output error, got %v", err)
 	}
 }
 

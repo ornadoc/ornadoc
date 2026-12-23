@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"html"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -83,6 +85,51 @@ var varNameRe = regexp.MustCompile(`^--[A-Za-z0-9_-]+$`)
 
 var pageSizeRe = regexp.MustCompile(`^(?i:(A[3-6]|B[45]|letter|legal|ledger)( (landscape|portrait))?|[0-9.]+(mm|cm|in|px) [0-9.]+(mm|cm|in|px))$`)
 
+// paperMM is the portrait width and height of each named paper size, in mm.
+var paperMM = map[string][2]float64{
+	"a3": {297, 420}, "a4": {210, 297}, "a5": {148, 210}, "a6": {105, 148}, "b4": {250, 353}, "b5": {176, 250},
+	"letter": {215.9, 279.4}, "legal": {215.9, 355.6}, "ledger": {279.4, 431.8},
+}
+
+// pxPer converts a CSS length unit to px (96 px per inch).
+var pxPer = map[string]float64{"px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4}
+
+// slideSizeCSS sizes a deck's slides and PDF pages from pdf.size (already
+// validated by pageSizeRe); empty keeps the 1280x720 default.
+func slideSizeCSS(size string) string {
+	if size == "" {
+		return `@page{size:1280px 720px;margin:0}`
+	}
+	var w, h float64
+	f := strings.Fields(strings.ToLower(size))
+	if mm, ok := paperMM[f[0]]; ok {
+		w, h = mm[0]*pxPer["mm"], mm[1]*pxPer["mm"]
+		if len(f) == 2 && f[1] == "landscape" {
+			w, h = h, w
+		}
+	} else {
+		w, h = lengthPx(f[0]), lengthPx(f[1])
+	}
+	r := w / h * 100
+	// Text follows width on 16:9 slides; taller slides get bigger text (sqrt of
+	// how much taller than 16:9 they are), so a portrait carousel stays readable.
+	// The slide's own font-size and padding can't use its cqw (that falls back to the
+	// viewport), so they are shares of the slide width: min(vw, vh) like width.
+	fs := 2.3 * math.Sqrt(math.Max(1, h/w*16/9))
+	fv := fs * r / 100
+	return fmt.Sprintf(`@page{size:%.6gpx %.6gpx;margin:0}.orna-slide{aspect-ratio:%.6g/%.6g;width:min(100vw,%.6gvh);width:min(100vw,%.6gdvh);`+
+		`font-size:min(%.3gvw,%.3gvh);font-size:min(%.3gvw,%.3gdvh);padding:min(5vw,%.3gvh) min(7vw,%.3gvh)}`+
+		// Print in px, so a preview that applies print rules in a bigger window (the editor's PDF view) still matches.
+		`@media print{.orna-slide{width:%.6gpx;height:%.6gpx;font-size:%.4gpx;padding:%.4gpx %.4gpx}}`,
+		w, h, w, h, r, r, fs, fv, fs, fv, 5*r/100, 7*r/100, w, h, fs*w/100, 5*w/100, 7*w/100)
+}
+
+// lengthPx turns a validated length like "285.75mm" into px.
+func lengthPx(s string) float64 {
+	n, _ := strconv.ParseFloat(s[:len(s)-2], 64)
+	return n * pxPer[s[len(s)-2:]]
+}
+
 // marginBoxes maps front matter keys to @page margin boxes.
 var marginBoxes = [][2]string{
 	{"header-left", "top-left"}, {"header", "top-center"}, {"header-right", "top-right"},
@@ -92,15 +139,15 @@ var marginBoxes = [][2]string{
 // printCSS builds the @page rule: size, margins, page background and
 // header/footer text with {page}, {pages} and {title} placeholders.
 func printCSS(meta map[string]string, bg, muted string, slides bool) (string, error) {
-	if slides {
-		return `@page{size:1280px 720px;margin:0}`, nil
-	}
 	size := meta["page-size"]
+	if size != "" && !pageSizeRe.MatchString(size) {
+		return "", fmt.Errorf("front matter pdf.size: %q (use A4, letter, \"A4 landscape\" or \"210mm 297mm\")", size)
+	}
+	if slides {
+		return slideSizeCSS(size), nil
+	}
 	if size == "" {
 		size = "A4"
-	}
-	if !pageSizeRe.MatchString(size) {
-		return "", fmt.Errorf("front matter pdf.size: %q (use A4, letter, \"A4 landscape\" or \"210mm 297mm\")", size)
 	}
 	margin := meta["margin"]
 	if margin == "" {
@@ -157,12 +204,7 @@ var headerVarRe = regexp.MustCompile(`\{\{\s*([A-Za-z][\w-]*)\s*\}\}`)
 
 func cssContent(s string, meta map[string]string) string {
 	s = strings.ReplaceAll(s, "{title}", meta["title"])
-	s = headerVarRe.ReplaceAllStringFunc(s, func(m string) string {
-		if v, ok := Var(meta, headerVarRe.FindStringSubmatch(m)[1]); ok {
-			return v
-		}
-		return m
-	})
+	s = ExpandVars(s, meta)
 	var parts []string
 	last := 0
 	for _, m := range placeholderRe.FindAllStringIndex(s, -1) {
@@ -192,8 +234,10 @@ func (p *page) wrap(body string, c *Context, res *Result) []byte {
 		title = "Document"
 	}
 	var css strings.Builder
+	css.Grow(8 << 10) // the CSS of a typical page's blocks
 	for _, a := range assets(c.used, func(d Directive) string { return d.CSS }) {
-		css.WriteString(a.content + "\n")
+		css.WriteString(a.content)
+		css.WriteByte('\n')
 	}
 	head := ""
 	if c.opts.Site {

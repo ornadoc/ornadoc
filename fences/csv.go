@@ -45,12 +45,12 @@ func renderCSV(ctx *core.Context, b *core.Block) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return renderTable(b, rows)
+	return renderTable(ctx, b, rows)
 }
 
 // parseDelimited parses CSV/TSV text; ragged rows and stray quotes are allowed.
 func parseDelimited(body string, sep rune) ([][]string, error) {
-	r := csv.NewReader(strings.NewReader(strings.TrimSpace(body)))
+	r := csv.NewReader(strings.NewReader(strings.TrimSpace(strings.TrimPrefix(body, "\ufeff"))))
 	r.Comma = sep
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true

@@ -5,12 +5,14 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"github.com/ornadoc/ornadoc"
@@ -27,8 +29,11 @@ Usage:
   orna build - [-base dir] [-o out.html|out.pdf]  read stdin; -base resolves includes/images
   orna build <folder> [-o dist]                   build a website from a folder
   orna check [-root dir] <doc|folder>...          validate, exit 1 on errors
-  orna preview <doc|folder> [-addr 127.0.0.1:4321] live preview, reloads on save
-  orna config [-o .ornarc]                        print every setting with its default value,
+  orna preview <doc|folder> [-addr 127.0.0.1:4321-4340] [-interval 250ms]
+                                                  live preview on the first free port, reloads on save;
+                                                  -interval is how often the page checks for changes
+  orna new <file> [-type doc|slides|report]       start a document from a template
+  orna config [-o .ornarc]                      print every setting with its default value,
                                                   or write it to a new file
   orna plugin list                                list installed plugins
   orna plugin add <folder|git-url>                install a plugin
@@ -44,6 +49,7 @@ Usage:
 
 Plugins add blocks and themes. They live in $ORNA_PLUGINS
 (default: <user config folder>/orna/plugins).
+Previews take the first free port of $ORNA_PREVIEW_PORTS (default: 4321-4340).
 `
 
 // version is set by release builds: -ldflags "-X main.version=v1.2.3".
@@ -65,11 +71,24 @@ func main() {
 		fmt.Println("orna", versionString())
 		return
 	}
+	if len(os.Args) == 2 && slices.Contains([]string{"help", "-help", "--help", "-h"}, os.Args[1]) {
+		fmt.Print(usage)
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "config" {
 		fs := flag.NewFlagSet("config", flag.ExitOnError)
 		out := fs.String("o", "", "write to this file instead of printing (never overwrites)")
 		_ = fs.Parse(os.Args[2:])
 		if err := writeConfig(*out, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "orna:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "new" {
+		fs := flag.NewFlagSet("new", flag.ExitOnError)
+		kind := fs.String("type", "doc", "starter: "+strings.Join(starterKinds, ", "))
+		if err := newDoc(parseOne(fs, os.Args[2:]), *kind); err != nil {
 			fmt.Fprintln(os.Stderr, "orna:", err)
 			os.Exit(1)
 		}
@@ -90,7 +109,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "orna:", err)
 		os.Exit(1)
 	}
-	cmd, in, rest := os.Args[1], os.Args[2], os.Args[3:]
+	cmd, args := os.Args[1], os.Args[2:]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	config := fs.String("config", "", "shared front matter file (default: $ORNA_CONFIG, else the nearest .ornarc)")
 	var err error
@@ -99,7 +118,7 @@ func main() {
 		out := fs.String("o", "", "output: .html or .pdf for a document, .pptx for a slide deck, a folder for a site (default dist)")
 		base := fs.String("base", "", "with stdin (-): folder that includes, images and src: files resolve from")
 		root := fs.String("root", "", `folder that "/" paths start from (default: the document's folder)`)
-		_ = fs.Parse(rest)
+		in := parseOne(fs, args)
 		if err = useConfig(*config); err != nil {
 			break
 		}
@@ -115,7 +134,7 @@ func main() {
 		err = build(in, *out, *base, *root)
 	case "check":
 		root := fs.String("root", "", `folder that "/" paths start from (default: each document's folder)`)
-		_ = fs.Parse(os.Args[2:])
+		_ = fs.Parse(args)
 		if err = useConfig(*config); err != nil {
 			break
 		}
@@ -127,9 +146,10 @@ func main() {
 			os.Exit(1)
 		}
 	case "preview":
-		addr := fs.String("addr", "127.0.0.1:4321", "listen address")
+		addr := fs.String("addr", previewAddr(), "listen address; a port range such as 127.0.0.1:4321-4340 takes the first free port")
 		root := fs.String("root", "", `folder that "/" paths start from (default: the document's folder)`)
-		_ = fs.Parse(rest)
+		fs.DurationVar(&reloadEvery, "interval", reloadEvery, "how often the open page checks for changes, e.g. 50ms")
+		in := parseOne(fs, args)
 		if err = useConfig(*config); err != nil {
 			break
 		}
@@ -142,6 +162,26 @@ func main() {
 		fmt.Fprintln(os.Stderr, "orna:", err)
 		os.Exit(1)
 	}
+}
+
+// parseOne parses arguments that name one file or folder, with flags before
+// or after it, and returns the name. Anything else is wrong usage.
+func parseOne(fs *flag.FlagSet, args []string) string {
+	_ = fs.Parse(args)
+	name := fs.Arg(0)
+	if fs.NArg() > 0 {
+		_ = fs.Parse(fs.Args()[1:])
+	}
+	switch {
+	case fs.NArg() > 0:
+		fmt.Fprintf(os.Stderr, "orna: unexpected argument %q: orna %s takes one file or folder\n\n%s", fs.Arg(0), fs.Name(), usage)
+	case name == "":
+		fmt.Fprint(os.Stderr, usage)
+	default:
+		return name
+	}
+	os.Exit(2)
+	return ""
 }
 
 // writeConfig prints the default config, or writes it to out if that file does not exist yet.
@@ -178,6 +218,12 @@ func useConfig(path string) error {
 		return fmt.Errorf("-config %s: not a file", path)
 	}
 	return os.Setenv("ORNA_CONFIG", abs)
+}
+
+func sameFile(a, b string) bool {
+	sa, errA := os.Stat(a)
+	sb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(sa, sb)
 }
 
 func isDir(p string) bool {
@@ -246,6 +292,9 @@ func build(in, out, baseDir, root string) error {
 	if out == "" {
 		out = strings.TrimSuffix(in, filepath.Ext(in)) + ".html"
 	}
+	if sameFile(in, out) {
+		return fmt.Errorf("%s: the output would replace the document itself; pick another file with -o", in)
+	}
 	switch strings.ToLower(filepath.Ext(out)) {
 	case ".pdf":
 		base := "."
@@ -254,7 +303,7 @@ func build(in, out, baseDir, root string) error {
 		} else if baseDir != "" {
 			base = baseDir
 		}
-		err = ornadoc.HTMLToPDF(page, base, out)
+		err = ornadoc.HTMLToPDFRoot(page, base, cmp.Or(root, base), out)
 	case ".html", ".htm":
 		err = os.WriteFile(out, page, 0o644)
 	default:

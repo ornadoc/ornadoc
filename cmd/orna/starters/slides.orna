@@ -1,0 +1,45 @@
+---
+title: __TITLE__
+layout: slides
+theme:
+  name: ocean
+---
+# __TITLE__
+
+A one-line subtitle
+
+---
+
+## Agenda
+
+1. The problem
+2. Our idea
+3. Next steps
+
+---
+
+## The problem
+
+::: grid 2
+::: card title:"Today"
+What is slow, costly or painful.
+:::
+::: card title:"Tomorrow"
+What changes for the better.
+:::
+:::
+
+---
+
+## Numbers
+
+::: chart bar
+labels: Q1, Q2, Q3, Q4
+Revenue: 10, 14, 18, 25
+:::
+
+---
+
+# Thank you
+
+Questions?

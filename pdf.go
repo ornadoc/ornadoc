@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,6 +51,12 @@ func findChrome() (string, error) {
 // a short-lived server on 127.0.0.1 that serves just that folder, never the
 // rest of the disk, hidden files or what symlinks point to outside it.
 func HTMLToPDF(page []byte, baseDir, pdfPath string) error {
+	return HTMLToPDFRoot(page, baseDir, baseDir, pdfPath)
+}
+
+// HTMLToPDFRoot is HTMLToPDF for a page of a website: baseDir is inside
+// rootDir, "/x" images load from rootDir, and files are served from there.
+func HTMLToPDFRoot(page []byte, baseDir, rootDir, pdfPath string) error {
 	chrome, err := findChrome()
 	if err != nil {
 		return err
@@ -58,11 +65,12 @@ func HTMLToPDF(page []byte, baseDir, pdfPath string) error {
 	if err != nil {
 		return err
 	}
-	pageURL, stop, err := printServer(page, baseDir)
+	pageURL, stop, err := printServer(page, baseDir, rootDir)
 	if err != nil {
 		return err
 	}
 	defer stop()
+	old, _ := os.Stat(out) // nil if there is none
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
@@ -71,7 +79,7 @@ func HTMLToPDF(page []byte, baseDir, pdfPath string) error {
 	if msg, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("chrome print failed: %w\n%s", err, msg)
 	}
-	if _, err := os.Stat(out); err != nil {
+	if st, err := os.Stat(out); err != nil || old != nil && st.ModTime().Equal(old.ModTime()) {
 		return fmt.Errorf("chrome did not produce %s", out)
 	}
 	return nil
@@ -93,27 +101,45 @@ func BeforeBodyEnd(page []byte, s string) []byte {
 	return slices.Concat(page[:i], []byte(s), page[i:]) // one copy, not three
 }
 
-// printServer serves page and the files of dir on a random loopback port,
-// under a random path other local programs cannot guess. stop shuts it down.
-func printServer(page []byte, dir string) (pageURL string, stop func(), err error) {
-	root, err := os.OpenRoot(dir)
+// printServer serves page, as a file in dir, and the files of rootDir on a
+// random loopback port, under a random path other local programs cannot guess.
+// "/x" addresses miss that path, so they need the cookie the page sets.
+// stop shuts it down.
+func printServer(page []byte, dir, rootDir string) (pageURL string, stop func(), err error) {
+	rel, err := relDir(rootDir, dir)
 	if err != nil {
 		return "", nil, err
 	}
-	prefix := "/" + rand.Text() + "/"
+	root, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return "", nil, err
+	}
+	token := rand.Text()
+	prefix := "/" + token + "/"
+	pagePath := prefix + rel + "__orna_print.html"
 	page = BeforeBodyEnd(page, pdfLinksJS)
-	files := http.StripPrefix(prefix, http.FileServerFS(root.FS()))
+	fileServer := http.FileServerFS(root.FS())
+	files := http.StripPrefix(prefix, fileServer)
 	mux := http.NewServeMux()
-	mux.HandleFunc(prefix+"__orna_print.html", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc(prefix, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != pagePath {
+			if strings.Contains(r.URL.Path, "/.") { // no hidden files (.env, .git)
+				http.NotFound(w, r)
+				return
+			}
+			files.ServeHTTP(w, r)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "orna", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)
 	})
-	mux.HandleFunc(prefix, func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Path, "/.") { // no hidden files (.env, .git)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie("orna"); err != nil || c.Value != token || strings.Contains(r.URL.Path, "/.") {
 			http.NotFound(w, r)
 			return
 		}
-		files.ServeHTTP(w, r)
+		fileServer.ServeHTTP(w, r)
 	})
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -122,5 +148,25 @@ func printServer(page []byte, dir string) (pageURL string, stop func(), err erro
 	}
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
-	return "http://" + ln.Addr().String() + prefix + "__orna_print.html", func() { srv.Close(); root.Close() }, nil
+	return "http://" + ln.Addr().String() + (&url.URL{Path: pagePath}).EscapedPath(), func() { srv.Close(); root.Close() }, nil
+}
+
+// relDir is dir's path inside root as a URL prefix: "" or "docs/".
+func relDir(root, dir string) (string, error) {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(absRoot, absDir)
+	if err != nil || rel != "." && !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("the document's folder %s is not inside the root %s", dir, root)
+	}
+	if rel == "." {
+		return "", nil
+	}
+	return filepath.ToSlash(rel) + "/", nil
 }

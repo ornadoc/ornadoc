@@ -156,6 +156,9 @@ func TestE2EGoldenSite(t *testing.T) {
 			return err
 		}
 		rel, _ := filepath.Rel(dist, p)
+		if rel == ".orna-files" { // holds a hash of the source folder's path
+			return nil
+		}
 		got[rel] = true
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -241,6 +244,17 @@ func TestE2ECLI(t *testing.T) {
 		{"check -root", []string{"check", "-root", ".", "sub/page.orna"}, 0, "ok   sub/page.orna", ""},
 		{"check nothing", []string{"check"}, 2, "", "Usage:"},
 		{"config print", []string{"config"}, 0, "  size: A4", ""},
+		{"new with type after name", []string{"new", "talk", "-type", "slides"}, 0, "", "wrote talk.orna"},
+		{"new with type first", []string{"new", "-type", "report", "q3.orna"}, 0, "", "wrote q3.orna"},
+		{"new never overwrites", []string{"new", "good.orna"}, 1, "", "exists"},
+		{"new unknown type", []string{"new", "x.orna", "-type", "poster"}, 1, "", "unknown type"},
+		{"help", []string{"help"}, 0, "Usage:", ""},
+		{"build -h", []string{"build", "-h"}, 0, "", "-root"},
+		{"build two documents", []string{"build", "good.orna", "deck.orna"}, 2, "", "unexpected argument"},
+		{"build with flags first", []string{"build", "-o", "first.html", "good.orna"}, 0, "", "wrote first.html"},
+		{"build onto itself", []string{"build", "good.orna", "-o", "./good.orna"}, 1, "", "would replace the document"},
+		{"new without a name", []string{"new"}, 2, "", "Usage:"},
+		{"new with two names", []string{"new", "a.orna", "b.orna"}, 2, "", "Usage:"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -350,7 +364,7 @@ func TestE2EPreview(t *testing.T) {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	cmd := exec.Command(ornaBin, "preview", filepath.Join(e2eData, "docs", "markdown.orna"), "-addr", addr)
+	cmd := exec.Command(ornaBin, "preview", filepath.Join(e2eData, "docs", "markdown.orna"), "-addr", addr, "-interval", "50ms")
 	cmd.Env = append(os.Environ(), "ORNA_CONFIG=", "ORNA_PLUGINS="+t.TempDir())
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -371,5 +385,11 @@ func TestE2EPreview(t *testing.T) {
 	}
 	if !strings.Contains(body, `<h1 id="plain-markdown">`) || !strings.Contains(body, "/__orna/version") {
 		t.Fatalf("preview page: %.300q", body)
+	}
+	if !strings.Contains(body, "setTimeout(check,50)") {
+		t.Error("-interval 50ms did not reach the page")
+	}
+	if r := orna(t, ".", "", "preview", filepath.Join(e2eData, "docs", "markdown.orna"), "-addr", "127.0.0.1:0", "-interval", "0s"); r.code != 1 || !strings.Contains(r.stderr, "at least 1ms") {
+		t.Errorf("-interval 0s: exit %d, %s", r.code, r.stderr)
 	}
 }

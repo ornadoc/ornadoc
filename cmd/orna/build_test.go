@@ -1,0 +1,62 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestBuild(t *testing.T) {
+	t.Setenv("ORNA_CONFIG", "")
+	dir := t.TempDir()
+	good := write(t, dir, "good.orna", "# Good\n")
+	bad := write(t, dir, "bad.orna", "::: nope\n:::\n")
+	deck := write(t, dir, "deck.orna", "---\nlayout: slides\n---\n# One\n")
+
+	tests := []struct {
+		name, in, out string
+		wantFile      string // file that must exist afterwards
+		wantErr       string
+	}{
+		{"default html next to source", good, "", filepath.Join(dir, "good.html"), ""},
+		{"explicit .htm", good, filepath.Join(dir, "x.htm"), filepath.Join(dir, "x.htm"), ""},
+		{"upper-case pptx", deck, filepath.Join(dir, "d.PPTX"), filepath.Join(dir, "d.PPTX"), ""},
+		{"unsupported output", good, filepath.Join(dir, "x.txt"), "", "unsupported output"},
+		{"broken document", bad, "", "", "unknown block"},
+		{"missing input", filepath.Join(dir, "nope.orna"), "", "", "nope.orna"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := build(tt.in, tt.out, "", "")
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st, err := os.Stat(tt.wantFile); err != nil || st.Size() == 0 {
+				t.Fatalf("%s not written: %v", tt.wantFile, err)
+			}
+		})
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "good.html")); !bytes.Contains(b, []byte(`<h1 id="good">Good</h1>`)) {
+		t.Error("good.html does not hold the rendered heading")
+	}
+}
+
+func TestVersionString(t *testing.T) {
+	if v := versionString(); v == "" {
+		t.Error("empty version")
+	}
+	old := version
+	t.Cleanup(func() { version = old })
+	version = "v9.9.9"
+	if v := versionString(); v != "v9.9.9" {
+		t.Errorf("versionString() = %q, want the release version", v)
+	}
+}

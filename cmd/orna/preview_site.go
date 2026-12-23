@@ -3,12 +3,14 @@ package main
 import (
 	"fmt"
 	"hash/crc32"
+	"hash/fnv"
 	"html"
 	"io/fs"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +25,7 @@ const maxWatchedFiles = 5000
 // dirVersion changes whenever a file under root changes, so pages reload on
 // edits to included files, images and data too.
 func dirVersion(root string) string {
-	var newest int64
+	h := fnv.New64a() // every name, size and time: an older file can replace a newer one
 	n := 0
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p != root && strings.HasPrefix(d.Name(), ".") {
@@ -35,12 +37,12 @@ func dirVersion(root string) string {
 		if n++; n > maxWatchedFiles {
 			return filepath.SkipAll
 		}
-		if info, err := d.Info(); err == nil && info.ModTime().UnixNano() > newest {
-			newest = info.ModTime().UnixNano()
+		if info, err := d.Info(); err == nil {
+			fmt.Fprintf(h, "%s\x00%d\x00%d\n", p, info.Size(), info.ModTime().UnixNano())
 		}
 		return nil
 	})
-	return fmt.Sprintf("%d-%d", newest, n)
+	return fmt.Sprintf("%x-%d", h.Sum64(), n)
 }
 
 // pageVersion is dirVersion plus the shared config, which is hidden or outside
@@ -132,16 +134,16 @@ func sitePreviewHandler(root string) http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		if err := site.Clash(root, rel, routes); err != nil {
-			w.Write(withReload(errorPage(rel, err)))
+			w.Write(withIcon(withReload(errorPage(rel, err)), root, rel))
 			return
 		}
 		res, err := site.RenderPage(root, rel, routes)
 		if err != nil {
-			w.Write(withReload(errorPage(rel, err)))
+			w.Write(withIcon(withReload(errorPage(rel, err)), root, rel))
 			return
 		}
 		scripts.add(res.Scripts)
-		w.Write(withReload(res.HTML))
+		w.Write(withIcon(withReload(res.HTML), root, rel))
 	})
 	return mux
 }
@@ -179,7 +181,10 @@ func errorPage(name string, err error) []byte {
 }
 
 // withReload adds the reload script before the page's own </body>.
-func withReload(page []byte) []byte { return ornadoc.BeforeBodyEnd(page, reloadScript) }
+func withReload(page []byte) []byte {
+	ms := strconv.FormatInt(reloadEvery.Milliseconds(), 10)
+	return ornadoc.BeforeBodyEnd(page, strings.Replace(reloadScript, "ORNA_INTERVAL", ms, 1))
+}
 
 type script struct{ js, etag string }
 

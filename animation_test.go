@@ -32,6 +32,7 @@ func TestAnimation(t *testing.T) {
 		`fill-opacity=".8" class="orna-b" style="--i:1"><title>`,                  // scatter
 		`<span class="orna-span" style="animation:orna-fade`,
 		"@keyframes orna-zoom", "@property --orna-t", "@media print,(prefers-reduced-motion:reduce){*{animation:none!important}}",
+		"@media screen{html,body{overflow-x:clip}", // effects wider than a phone do not make the page scroll sideways
 	} {
 		if !strings.Contains(s, w) {
 			t.Errorf("missing %q", w)

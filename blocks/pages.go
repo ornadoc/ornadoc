@@ -108,14 +108,10 @@ func pageCard(ctx *core.Context, name, stem, src string) (string, error) {
 		return "", nil
 	}
 	title := meta["title"]
-	for _, l := range strings.Split(body, "\n") {
-		if title != "" {
-			break
-		}
-		if strings.HasPrefix(l, "# ") {
-			title = strings.TrimSpace(l[2:])
-		}
+	if title == "" {
+		title = core.FirstHeading(body)
 	}
+	title = ctx.Vars(core.ExpandVars(title, meta)) // the page's own variables, then the shared ones
 	if title == "" {
 		title = stem
 	}

@@ -13,7 +13,7 @@ type scale struct{ lo, hi, step float64 }
 // niceScale covers [lo, hi] (always including 0 for bars) with ~4 round steps.
 func niceScale(lo, hi float64) scale {
 	if hi == lo {
-		hi = lo + 1
+		hi = lo + math.Max(1, math.Abs(lo)*1e-9) // +1 is lost on huge numbers
 	}
 	raw := (hi - lo) / 4
 	exp := math.Pow(10, math.Floor(math.Log10(raw)))
@@ -25,6 +25,20 @@ func niceScale(lo, hi float64) scale {
 		}
 	}
 	return scale{math.Floor(lo/step) * step, math.Ceil(hi/step) * step, step}
+}
+
+// ticks lists the axis values. It counts steps: adding a step to a huge number
+// can leave it unchanged, and a loop on the value would never end.
+func (s scale) ticks() []float64 {
+	n := math.Round((s.hi - s.lo) / s.step)
+	if !(n >= 0 && n <= 20) { // NaN or infinite range; niceScale gives about 4
+		return nil
+	}
+	out := make([]float64, 0, int(n)+1)
+	for i := range int(n) + 1 {
+		out = append(out, s.lo+float64(i)*s.step)
+	}
+	return out
 }
 
 func (s scale) y(v float64) float64 {
@@ -55,25 +69,31 @@ func yRange(d chartData, stacked bool) (float64, float64, error) {
 	return lo, hi, nil
 }
 
-func drawGrid(w *strings.Builder, s scale) {
-	for v := s.lo; v <= s.hi+s.step/2; v += s.step {
+// drawGrid returns how far its longest label would stick out on the left at the
+// phone size (18px, a digit is about 11.5 wide); the drawing is widened by that.
+func drawGrid(w *strings.Builder, s scale) float64 {
+	longest := 0
+	for _, v := range s.ticks() {
 		op := ".35"
 		if math.Abs(v) < s.step/1e6 {
 			op = ".8" // zero line
 		}
 		fmt.Fprintf(w, `<line x1="%g" x2="%g" y1="%.1f" y2="%.1f" stroke="#94a3b8" stroke-opacity="%s"/>`, padL, chartW-padR, s.y(v), s.y(v), op)
-		fmt.Fprintf(w, `<text x="%g" y="%.1f" text-anchor="end" font-size="11" opacity=".7">%s</text>`, padL-8, s.y(v)+4, num(math.Round(v*1e9)/1e9))
+		label := num(math.Round(v*1e9) / 1e9)
+		longest = max(longest, len(label))
+		fmt.Fprintf(w, `<text x="%g" y="%.1f" text-anchor="end" font-size="11" opacity=".7">%s</text>`, padL-8, s.y(v)+4, label)
 	}
+	return max(0, float64(longest)*11.5-(padL-8))
 }
 
 // drawCategory draws bar, line and area charts over labelled categories.
-func drawCategory(w *strings.Builder, d chartData, colors []string, kind string, stacked bool, refs []refLine, look refStyle, st stagger) error {
+func drawCategory(w *strings.Builder, d chartData, colors []string, kind string, stacked bool, refs []refLine, look refStyle, st stagger) (float64, error) {
 	lo, hi, err := yRange(d, stacked)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	s := niceScale(widen(lo, hi, refs))
-	drawGrid(w, s)
+	extra := drawGrid(w, s)
 	step := (chartW - padL - padR) / float64(len(d.labels))
 	every := labelEvery(d.labels, step)
 	for i, l := range d.labels {
@@ -146,8 +166,7 @@ func drawCategory(w *strings.Builder, d chartData, colors []string, kind string,
 		}
 	}
 	drawRefLines(w, refs, s, look)
-	drawSeriesLegend(w, d, colors)
-	return nil
+	return extra, nil
 }
 
 // charW is the width of a character of chart text at its phone size (18px),
@@ -176,7 +195,7 @@ func fitText(s string, n int, keep ...string) string {
 	return html.EscapeString(short) + "<title>" + html.EscapeString(s+tail) + "</title>"
 }
 
-func drawScatter(w *strings.Builder, d chartData, colors []string, refs []refLine, look refStyle, st stagger) {
+func drawScatter(w *strings.Builder, d chartData, colors []string, refs []refLine, look refStyle, st stagger) float64 {
 	xlo, xhi, ylo, yhi := math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)
 	for _, sr := range d.series {
 		for _, p := range sr.points {
@@ -185,12 +204,12 @@ func drawScatter(w *strings.Builder, d chartData, colors []string, refs []refLin
 		}
 	}
 	if math.IsInf(xlo, 0) {
-		return
+		return 0
 	}
 	ylo, yhi = widen(math.Min(ylo, 0), yhi, refs)
 	xs, ys := niceScale(xlo, xhi), niceScale(ylo, yhi)
-	drawGrid(w, ys)
-	for v := xs.lo; v <= xs.hi+xs.step/2; v += xs.step {
+	extra := drawGrid(w, ys)
+	for _, v := range xs.ticks() {
 		fmt.Fprintf(w, `<text x="%.1f" y="%g" text-anchor="middle" font-size="11" opacity=".7">%s</text>`, xs.x(v), chartH-padB+18, num(math.Round(v*1e9)/1e9))
 	}
 	for si, sr := range d.series {
@@ -200,7 +219,7 @@ func drawScatter(w *strings.Builder, d chartData, colors []string, refs []refLin
 		}
 	}
 	drawRefLines(w, refs, ys, look)
-	drawSeriesLegend(w, d, colors)
+	return extra
 }
 
 func drawSeriesLegend(w *strings.Builder, d chartData, colors []string) {

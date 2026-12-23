@@ -14,15 +14,18 @@ import (
 // ::: chart bar|line|area|pie|donut|scatter [stacked] title:"..." colors:"#f00,#0f0" src:data.csv
 // lines:"Target: 50, Floor: 10" stats:"average, median, min, max" (not on pie/donut),
 // styled with line-color, label-color and label-position:left|center|right.
+// legend:bottom lists long names in full under the chart (chart_legend.go).
 // Data: `labels: a, b` + `Series: 1, 2` lines, `Label: value` lines, or
 // src: a CSV file (first column = labels, header row = series names).
 // animate: on a chart also reveals its data in order, over animate-duration (props/animation.go).
 // Scatter data: `Series: x y, x y`.
 func init() {
-	core.Register("chart", core.Directive{Render: renderChart, Options: []string{"title", "colors", "src", "lines", "stats", "line-color", "label-color", "label-position"},
+	core.Register("chart", core.Directive{Render: renderChart, Options: []string{"title", "colors", "src", "lines", "stats", "line-color", "label-color", "label-position", "legend"},
 		CSS: `.orna-chart{margin:1.5em 0;break-inside:avoid}.orna-chart svg{width:100%;height:auto}.orna-chart{container-type:inline-size}
 @container (max-width:520px){.orna-chart text{font-size:18px}.orna-chart text[font-weight]{font-size:24px}}
 .orna-chart text{font-family:var(--font);fill:currentColor}
+.orna-chart .orna-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:.3em 1.4em;margin:.6em 0 0;padding:0;list-style:none;font-size:.85em;line-height:1.4}
+.orna-legend li{display:flex;gap:.5em;margin:0;min-width:0;overflow-wrap:anywhere}.orna-legend i{flex:none;width:.85em;height:.85em;margin-top:.28em;border-radius:2px}
 .orna-b{--p:clamp(0,var(--orna-t,1)*(var(--n) + 1) - var(--i),1);opacity:var(--p)}
 .orna-chart rect.orna-b{transform:scaleY(var(--p));transform-box:fill-box;transform-origin:bottom}
 .orna-chart circle.orna-b{transform:scale(var(--p));transform-box:fill-box;transform-origin:center}
@@ -105,7 +108,7 @@ func parseChart(body string, scatter bool) (chartData, error) {
 
 // parseChartCSV reads a CSV file: header row = series names, first column = labels.
 func parseChartCSV(data []byte) (chartData, error) {
-	r := csv.NewReader(strings.NewReader(string(data)))
+	r := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(data), "\ufeff")))
 	r.FieldsPerRecord = -1
 	r.TrimLeadingSpace = true
 	rows, err := r.ReadAll()
@@ -145,6 +148,9 @@ func (d *chartData) finish(scatter bool) error {
 	if d.labels == nil { // `Label: value` form -> one series
 		one := series{}
 		for _, s := range d.series {
+			if len(s.values) > 1 {
+				return fmt.Errorf("%q has %d values: add a `labels:` line that names them", s.name, len(s.values))
+			}
 			d.labels = append(d.labels, s.name)
 			one.values = append(one.values, s.values[0])
 		}
@@ -178,7 +184,7 @@ func renderChart(ctx *core.Context, b *core.Block) (string, error) {
 	colors := palette
 	if c := b.Attrs["colors"]; c != "" {
 		colors = nil
-		for _, x := range strings.Split(c, ",") {
+		for _, x := range splitColors(c) {
 			v, err := core.CSSValue(x)
 			if err != nil {
 				return "", err
@@ -197,22 +203,30 @@ func renderChart(ctx *core.Context, b *core.Block) (string, error) {
 	if len(refs) > 0 && (kind == "pie" || kind == "donut") {
 		return "", fmt.Errorf("chart lines and stats work on bar, line, area and scatter charts, not %s", kind)
 	}
+	below, err := legendBelow(b.Attrs["legend"])
+	if err != nil {
+		return "", err
+	}
+	legend, height := "", chartH
+	if below {
+		legend, d.labels = legendHTML(d, colors, kind)
+	}
 	st := stagger(b.Attrs["animate"] != "" && b.Attrs["animate"] != "none")
 	var svg strings.Builder
-	fmt.Fprintf(&svg, `<svg viewBox="0 0 %g %g" xmlns="http://www.w3.org/2000/svg" role="img"%s>`, chartW, chartH, st.count(d, kind))
-	if t := b.Attrs["title"]; t != "" {
+	extra := 0.0 // added on the left for long axis labels
+	if t := ctx.Vars(b.Attrs["title"]); t != "" {
 		fmt.Fprintf(&svg, `<title>%s</title><text x="%g" y="24" text-anchor="middle" font-size="17" font-weight="700">%s</text>`,
 			html.EscapeString(t), chartW/2, html.EscapeString(t))
 	}
 	switch kind {
 	case "bar", "line", "area":
-		if err := drawCategory(&svg, d, colors, kind, stacked, refs, look, st); err != nil {
+		if extra, err = drawCategory(&svg, d, colors, kind, stacked, refs, look, st); err != nil {
 			return "", err
 		}
 	case "scatter":
-		drawScatter(&svg, d, colors, refs, look, st)
+		extra = drawScatter(&svg, d, colors, refs, look, st)
 	case "pie", "donut":
-		if err := drawPie(&svg, d, colors, kind == "donut", st); err != nil {
+		if err := drawPie(&svg, d, colors, kind == "donut", below, st); err != nil {
 			return "", err
 		}
 	default:
@@ -221,12 +235,37 @@ func renderChart(ctx *core.Context, b *core.Block) (string, error) {
 	if s := b.Arg(1, ""); s != "" && !(s == "stacked" && kind == "bar" || s == "stacked" && kind == "area") {
 		return "", fmt.Errorf("unknown chart option %q (only bar and area can be stacked)", s)
 	}
-	svg.WriteString(`</svg>`)
+	if kind != "pie" && kind != "donut" {
+		if below {
+			height -= 34 // the row of the drawn legend
+		} else {
+			drawSeriesLegend(&svg, d, colors)
+		}
+	}
+	open := fmt.Sprintf(`<svg viewBox="%g 0 %g %g" xmlns="http://www.w3.org/2000/svg" role="img"%s>`, 0-extra, chartW+extra, height, st.count(d, kind))
 	style, err := b.Style()
 	if err != nil {
 		return "", err
 	}
-	return `<figure class="orna-chart"` + style + `>` + svg.String() + `</figure>`, nil
+	return `<figure class="orna-chart"` + style + `>` + open + svg.String() + `</svg>` + legend + `</figure>`, nil
+}
+
+// splitColors splits at commas outside parentheses: "rgb(1,2,3),#fff" is two colors.
+func splitColors(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, r := range s {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')':
+			depth--
+		case r == ',' && depth == 0:
+			out = append(out, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, s[start:])
 }
 
 func num(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

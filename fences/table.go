@@ -20,7 +20,7 @@ const maxTableCells = 1_000_000
 
 // renderTable renders rows (first row = header) as a table that the page
 // script makes sortable and searchable. Without JS it is a plain table.
-func renderTable(b *core.Block, rows [][]string) (string, error) {
+func renderTable(ctx *core.Context, b *core.Block, rows [][]string) (string, error) {
 	rows = dropEmpty(rows)
 	if len(rows) == 0 {
 		return "", fmt.Errorf("table has no rows")
@@ -39,7 +39,7 @@ func renderTable(b *core.Block, rows [][]string) (string, error) {
 	sortable := b.Attrs["sort"] != "false"
 	var out strings.Builder
 	out.WriteString(`<div class="orna-table"` + style + `><div class="orna-table-bar">`)
-	if t := b.Attrs["title"]; t != "" {
+	if t := ctx.Vars(b.Attrs["title"]); t != "" {
 		out.WriteString(`<span class="orna-title">` + html.EscapeString(t) + `</span>`)
 	}
 	if b.Attrs["search"] != "false" {
@@ -99,7 +99,8 @@ const tableCSS = `.orna-table{margin:1.2em 0;border:1px solid var(--border);bord
 const tableJS = `document.querySelectorAll(".orna-table").forEach(function(box){
 var tbody=box.querySelector("tbody"),rows=[].slice.call(tbody.rows),input=box.querySelector(".orna-table-search"),count=box.querySelector(".orna-table-count");
 function txt(r,i){return r.cells[i]?r.cells[i].textContent.trim():""}
-function num(s){s=s.replace(/[\s$€£,%]/g,"");return s!==""&&isFinite(s)?parseFloat(s):NaN}
+function clean(s){return s.replace(/[\s$€£%]/g,"")}
+function num(s,eu){s=clean(s);s=eu?s.replace(/\./g,"").replace(",","."):s.replace(/,/g,"");return s!==""&&isFinite(s)?parseFloat(s):NaN}
 function filter(){var q=input?input.value.toLowerCase():"",n=0;
 rows.forEach(function(r){var ok=r.textContent.toLowerCase().indexOf(q)>=0;r.hidden=!ok;if(ok)n++});
 count.textContent=q?n+" of "+rows.length+" rows":rows.length+" rows"}
@@ -108,7 +109,9 @@ box.querySelectorAll("th").forEach(function(th,i){var b=th.querySelector("button
 b.addEventListener("click",function(){var dir=th.getAttribute("aria-sort")==="ascending"?-1:1;
 box.querySelectorAll("th").forEach(function(h){h.removeAttribute("aria-sort")});
 th.setAttribute("aria-sort",dir>0?"ascending":"descending");
-var numeric=rows.every(function(r){var v=txt(r,i);return v===""||!isNaN(num(v))});
+// 2,5 or 1.234,56 anywhere in the column: its commas are decimal commas.
+var eu=rows.some(function(r){return /^[-+]?[\d.]*,(\d{1,2}|\d{4,})$|\.\d{3},\d+$/.test(clean(txt(r,i)))});
+var numeric=rows.every(function(r){var v=txt(r,i);return v===""||!isNaN(num(v,eu))});
 rows.sort(function(a,c){var x=txt(a,i),y=txt(c,i);
-return dir*(numeric?(num(x)||0)-(num(y)||0):x.localeCompare(y,undefined,{numeric:true,sensitivity:"base"}))});
+return dir*(numeric?(num(x,eu)||0)-(num(y,eu)||0):x.localeCompare(y,undefined,{numeric:true,sensitivity:"base"}))});
 rows.forEach(function(r){tbody.appendChild(r)})})})});`

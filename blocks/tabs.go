@@ -25,16 +25,30 @@ func init() {
 @media print{.orna-tabbar{display:none}.orna-tab[hidden]{display:block}.orna-js .orna-tab-title{display:block}}`,
 		JS: `document.querySelectorAll(".orna-tabs").forEach(function(box,n){var tabs=[].slice.call(box.children).filter(function(t){return t.classList.contains("orna-tab")});
 if(!tabs.length)return;box.classList.add("orna-js");var bar=document.createElement("div");bar.className="orna-tabbar";bar.setAttribute("role","tablist");
-tabs.forEach(function(t,i){var b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.id="orna-t"+n+"-"+i;
-t.setAttribute("role","tabpanel");t.setAttribute("aria-labelledby",b.id);b.textContent=t.getAttribute("data-title");
-b.onclick=function(){tabs.forEach(function(x,j){x.hidden=j!==i;bar.children[j].setAttribute("aria-selected",j===i)})};bar.appendChild(b)});
-box.insertBefore(bar,box.firstChild);bar.children[0].click()});`})
+function pick(i){tabs.forEach(function(x,j){var b=bar.children[j];x.hidden=j!==i;b.setAttribute("aria-selected",j===i);b.tabIndex=j===i?0:-1})}
+function reveal(hash){var el=null;try{el=document.getElementById(decodeURIComponent(hash.slice(1)))}catch(e){}
+if(el)tabs.forEach(function(t,i){if(t.hidden&&t.contains(el)){pick(i);el.scrollIntoView()}})}
+tabs.forEach(function(t,i){var b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.id="orna-t"+n+"-"+i;t.id=t.id||"orna-p"+n+"-"+i;
+t.setAttribute("role","tabpanel");t.setAttribute("aria-labelledby",b.id);b.setAttribute("aria-controls",t.id);b.textContent=t.getAttribute("data-title");
+b.onclick=function(){pick(i)};bar.appendChild(b)});
+bar.addEventListener("keydown",function(e){var i=[].indexOf.call(bar.children,document.activeElement),last=tabs.length-1,
+to={ArrowRight:i<last?i+1:0,ArrowLeft:i>0?i-1:last,Home:0,End:last}[e.key];if(to===undefined)return;e.preventDefault();pick(to);bar.children[to].focus()});
+box.insertBefore(bar,box.firstChild);pick(0);reveal(location.hash);
+addEventListener("hashchange",function(){reveal(location.hash)});
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)reveal(a.getAttribute("href"))})});`})
 	core.Register("tab", core.Directive{Options: []string{"title"}, Render: func(ctx *core.Context, b *core.Block) (string, error) {
+		if err := onlyWords(b.Args); err != nil {
+			return "", err
+		}
+		style, err := b.Style()
+		if err != nil {
+			return "", err
+		}
 		inner, err := ctx.Inner(b)
 		if err != nil {
 			return "", err
 		}
-		t := html.EscapeString(b.Attrs["title"])
-		return `<section class="orna-tab" data-title="` + t + `"><div class="orna-tab-title">` + t + `</div>` + inner + `</section>`, nil
+		t := html.EscapeString(ctx.Vars(b.Attrs["title"]))
+		return `<section class="orna-tab" data-title="` + t + `"` + style + `><div class="orna-tab-title">` + t + `</div>` + inner + `</section>`, nil
 	}})
 }

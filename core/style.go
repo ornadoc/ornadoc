@@ -82,10 +82,30 @@ var cssSafe = regexp.MustCompile(`^[#A-Za-z0-9 ,.%()'\-+/]*$`)
 func CSSValue(v string) (string, error) {
 	v = strings.TrimSpace(v)
 	lower := strings.ToLower(v)
-	if !cssSafe.MatchString(v) || strings.Contains(lower, "url(") || strings.Contains(lower, "expression") {
+	if !cssSafe.MatchString(v) || strings.Contains(lower, "url(") || strings.Contains(lower, "expression") || !balanced(v) {
 		return "", fmt.Errorf("unsafe CSS value %q", v)
 	}
 	return v, nil
+}
+
+// balanced reports whether every ( and ' in v is closed: an open one would
+// swallow the rules that follow it in the stylesheet.
+func balanced(v string) bool {
+	depth, quoted := 0, false
+	for _, r := range v {
+		switch {
+		case r == '\'':
+			quoted = !quoted
+		case quoted:
+		case r == '(':
+			depth++
+		case r == ')':
+			if depth--; depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0 && !quoted
 }
 
 // CSSURL turns an image path or http(s) URL into a safe url("...") value.

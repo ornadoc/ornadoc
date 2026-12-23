@@ -1,0 +1,52 @@
+---
+title: __TITLE__
+theme:
+  name: light
+  max-width: 960px
+pdf:
+  size: A4
+  margin: 16mm 18mm
+  header-left: {title}
+  footer-right: Page {page} of {pages}
+vars:
+  author: Your name
+  date: __DATE__
+---
+# __TITLE__
+
+{{author}} · {{date}}
+
+::: box info title:"Summary"
+The main result in two or three sentences.
+:::
+
+::: grid 3
+::: card title:"Metric A"
+**42**
+:::
+::: card title:"Metric B"
+**87%**
+:::
+::: card title:"Metric C"
+**+12%**
+:::
+:::
+
+## Results
+
+::: chart line title:"Trend"
+labels: Jan, Feb, Mar, Apr
+Actual: 10, 12, 15, 19
+Target: 11, 13, 15, 17
+:::
+
+## Next steps
+
+- [ ] First action
+- [ ] Second action
+
+::: pagebreak
+
+## Appendix
+
+Details and raw data.

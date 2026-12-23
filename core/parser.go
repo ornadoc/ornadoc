@@ -3,6 +3,7 @@ package core
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"sync"
@@ -20,6 +21,16 @@ var (
 // A pool, not a field: blocks render markdown inside markdown.
 var mdWriters = sync.Pool{New: func() any { return bufio.NewWriter(nil) }}
 
+// convert renders Markdown to out through a pooled write buffer.
+func (c *Context) convert(src string, out io.Writer) error {
+	bw := mdWriters.Get().(*bufio.Writer)
+	bw.Reset(out)
+	err := c.md.Convert([]byte(src), bw) // goldmark flushes bw
+	bw.Reset(nil)
+	mdWriters.Put(bw)
+	return err
+}
+
 // render walks the source line by line, sending plain runs to goldmark and
 // directive blocks to their handlers. firstLine is used for error messages.
 func (c *Context) render(src string, firstLine int) (string, error) {
@@ -32,12 +43,7 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 			return nil
 		}
 		c.mdLine = mdStart
-		bw := mdWriters.Get().(*bufio.Writer)
-		bw.Reset(&out)
-		err := c.md.Convert([]byte(md.String()), bw) // goldmark flushes bw
-		bw.Reset(nil)
-		mdWriters.Put(bw)
-		if err != nil {
+		if err := c.convert(md.String(), &out); err != nil {
 			return err
 		}
 		md.Reset()
@@ -162,6 +168,9 @@ func fence(line, open string) string {
 	case m == nil:
 		return open
 	case open == "":
+		if inlineTicks(line, m[1]) {
+			return ""
+		}
 		return m[1]
 	case m[1][0] == open[0] && len(m[1]) >= len(open):
 		return ""
@@ -174,7 +183,29 @@ func fenceOpen(line string, lc byte, inFence string) []string {
 	if inFence != "" || (lc != '`' && lc != '~') {
 		return nil
 	}
-	return langRe.FindStringSubmatch(line)
+	m := langRe.FindStringSubmatch(line)
+	if m != nil && inlineTicks(line, m[1]) {
+		return nil
+	}
+	return m
+}
+
+// inlineTicks reports whether a line that starts like a ``` fence has more
+// backticks after the marker: that is inline code, as in CommonMark.
+func inlineTicks(line, marker string) bool {
+	_, info, _ := strings.Cut(line, marker)
+	return marker[0] == '`' && strings.Contains(info, "`")
+}
+
+// FirstHeading is the text of the first "# " heading outside code, or "".
+func FirstHeading(body string) string {
+	open := ""
+	for l := range strings.SplitSeq(body, "\n") {
+		if open = fence(l, open); open == "" && strings.HasPrefix(l, "# ") {
+			return strings.TrimSpace(l[2:])
+		}
+	}
+	return ""
 }
 
 // lead returns the first byte after leading \s (as RE2 defines it), or 0. Lines

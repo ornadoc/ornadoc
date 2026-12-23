@@ -6,23 +6,28 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ornadoc/ornadoc"
 )
 
+// reloadEvery is how long an open page waits between checks for changes (-interval).
+var reloadEvery = 250 * time.Millisecond
+
 // reloadScript polls the file version and reloads, keeping the scroll position.
+// The next check waits for the last one, so short intervals do not pile up requests.
 const reloadScript = `<script>
 (function(){
   var k="orna-scroll", v=null;
   var y=sessionStorage.getItem(k); if(y){window.scrollTo(0,+y);sessionStorage.removeItem(k);}
-  setInterval(function(){
+  (function check(){
     fetch("/__orna/version").then(function(r){return r.text()}).then(function(t){
       if(v!==null&&t!==v){sessionStorage.setItem(k,window.scrollY);location.reload();}
       v=t;
-    }).catch(function(){});
-  },250);
+    }).catch(function(){}).then(function(){setTimeout(check,ORNA_INTERVAL)});
+  })();
 })();
 </script>`
 
@@ -47,7 +52,7 @@ func previewHandler(path, root string) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write(previewPage(path, root, scripts))
+		w.Write(withIcon(previewPage(path, root, scripts), filepath.Dir(path), path))
 	})
 	return mux
 }
@@ -99,10 +104,13 @@ func previewPage(path, root string, scripts *scriptStore) []byte {
 }
 
 func preview(path, root, addr string) error {
+	if reloadEvery < time.Millisecond {
+		return fmt.Errorf("-interval %s: use at least 1ms, e.g. 50ms", reloadEvery)
+	}
 	if _, err := os.Stat(path); err != nil {
 		return err
 	}
-	ln, err := net.Listen("tcp", addr)
+	ln, err := listen(addr)
 	if err != nil {
 		return err
 	}
@@ -118,4 +126,41 @@ func preview(path, root, addr string) error {
 	}
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	return srv.Serve(ln)
+}
+
+// defaultPorts is where previews look for a free port, unless ORNA_PREVIEW_PORTS says otherwise.
+const defaultPorts = "4321-4340"
+
+// previewAddr is the default -addr: loopback and the port range from ORNA_PREVIEW_PORTS.
+func previewAddr() string {
+	ports := os.Getenv("ORNA_PREVIEW_PORTS")
+	if ports == "" {
+		ports = defaultPorts
+	}
+	return "127.0.0.1:" + ports
+}
+
+// listen listens on host:port, or on the first free port of host:from-to,
+// so several previews can run at once.
+func listen(addr string) (net.Listener, error) {
+	host, ports, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	first, last, isRange := strings.Cut(ports, "-")
+	if !isRange {
+		return net.Listen("tcp", addr)
+	}
+	from, err1 := strconv.Atoi(first)
+	to, err2 := strconv.Atoi(last)
+	if err1 != nil || err2 != nil || from < 1 || to > 65535 || from > to {
+		return nil, fmt.Errorf("bad port range %q (want e.g. %s)", ports, defaultPorts)
+	}
+	for p := from; p <= to; p++ {
+		var ln net.Listener
+		if ln, err = net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(p))); err == nil {
+			return ln, nil
+		}
+	}
+	return nil, fmt.Errorf("no free port in %s: %w", ports, err)
 }

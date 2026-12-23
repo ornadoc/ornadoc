@@ -26,7 +26,9 @@ theme:
   # Font of the page.
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif
 
-  # Each theme sets the colors below; uncomment one to override it in every theme.
+  # Each theme sets the colors below; uncomment one to override it.
+  # It applies to the theme's own mode: with `name: auto` or a theme-toggle, the other
+  # mode keeps its colors. Change those with [data-theme=dark] rules in your CSS.
   # The values shown are the light theme's.
   # Page background: a color or a gradient.
   # background: "#ffffff"
@@ -34,7 +36,7 @@ theme:
   # background-color: "#ffffff"
   # Text color.
   # color: "#1f2933"
-  # Links, buttons, badges, chart highlights.
+  # Links, buttons, badges.
   # accent: "#4f46e5"
 
   # Background image, drawn over the background color. In PDFs it covers the margins too.

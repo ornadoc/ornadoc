@@ -202,6 +202,16 @@ func TestInclude(t *testing.T) {
 	}
 }
 
+func TestMarginSides(t *testing.T) {
+	out, err := Render([]byte("::: card margin-top:1em margin-right:2px margin-bottom:3mm margin-left:auto\nx\n:::\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `style="margin-bottom:3mm;margin-left:auto;margin-right:2px;margin-top:1em"`; !strings.Contains(string(out), want) {
+		t.Errorf("want %s in\n%s", want, out)
+	}
+}
+
 func TestSlides(t *testing.T) {
 	src := "---\nlayout: slides\n---\n# One\n\n---\n\nSetext\n---\n\n```\n\n---\n```\n\n::: box\n\n---\n:::\n\n---\n\nThree\n"
 	out, err := Render([]byte(src))
@@ -214,6 +224,24 @@ func TestSlides(t *testing.T) {
 	}
 	if !strings.Contains(s, `<h2 id="setext">Setext</h2>`) || !strings.Contains(s, "@page{size:1280px 720px;margin:0}") {
 		t.Error("setext heading or slide page size missing")
+	}
+	// pdf.size sets the slide size, e.g. a portrait LinkedIn carousel.
+	for size, want := range map[string]string{
+		`"1080px 1350px"`:  "@page{size:1080px 1350px;margin:0}.orna-slide{aspect-ratio:1080/1350;width:min(100vw,80vh);width:min(100vw,80dvh);font-size:min(3.43vw,2.74vh);font-size:min(3.43vw,2.74dvh);padding:min(5vw,4vh) min(7vw,5.6vh)}@media print{.orna-slide{width:1080px;height:1350px;font-size:37.03px;padding:54px 75.6px}}",
+		`"A4 landscape"`:   "@page{size:1122.52px 793.701px;margin:0}",
+		`"8.5in 11in"`:     "@page{size:816px 1056px;margin:0}",
+		`"1080px 1080 px"`: "error",
+	} {
+		out, err := Render([]byte("---\nlayout: slides\npdf:\n  size: " + size + "\n---\n# One\n"))
+		if want == "error" {
+			if err == nil {
+				t.Errorf("size %s: want an error", size)
+			}
+			continue
+		}
+		if err != nil || !strings.Contains(string(out), want) {
+			t.Errorf("size %s: want %q, err %v", size, want, err)
+		}
 	}
 	// ::: pagebreak also starts a slide, but not inside a block.
 	out, err = Render([]byte("---\nlayout: slides\n---\nOne\n::: pagebreak\nTwo\n\n::: box\n::: pagebreak\n:::\n"))

@@ -22,6 +22,9 @@ func renderGrid(ctx *core.Context, b *core.Block) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if len(b.Args) > 1 {
+		return "", onlyWords(b.Args[1:])
+	}
 	if n := b.Arg(0, ""); n != "" {
 		cols, err := strconv.Atoi(n)
 		if err != nil || cols < 1 || cols > 12 {

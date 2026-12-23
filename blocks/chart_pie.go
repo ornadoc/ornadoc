@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-func drawPie(w *strings.Builder, d chartData, colors []string, donut bool, st stagger) error {
+func drawPie(w *strings.Builder, d chartData, colors []string, donut, below bool, st stagger) error {
 	vals := d.series[0].values
 	total := 0.0
 	for _, v := range vals {
@@ -20,6 +20,9 @@ func drawPie(w *strings.Builder, d chartData, colors []string, donut bool, st st
 		return nil
 	}
 	cx, cy, r := chartW*.35, (chartH+padT-10)/2, (chartH-padT-30)/2
+	if below {
+		cx = chartW / 2
+	}
 	r0 := 0.0
 	if donut {
 		r0 = r * .58
@@ -37,6 +40,9 @@ func drawPie(w *strings.Builder, d chartData, colors []string, donut bool, st st
 			fmt.Fprintf(w, `<path d="%s" fill="%s" stroke="#fff" stroke-width="2"%s><title>%s</title></path>`,
 				arc(cx, cy, r, r0, angle, end), c, st.at(i), html.EscapeString(d.labels[i]+" "+num(v)))
 			angle = end
+		}
+		if below {
+			continue
 		}
 		ly := padT + 10 + float64(i)*24
 		if len(vals) > rows && i >= rows-1 {

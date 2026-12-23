@@ -17,7 +17,7 @@ func init() {
 .orna-figure.left,.orna-figure.right{max-width:50%}`})
 }
 
-func renderFigure(_ *core.Context, b *core.Block) (string, error) {
+func renderFigure(ctx *core.Context, b *core.Block) (string, error) {
 	src := b.Attrs["src"]
 	if src == "" {
 		return "", fmt.Errorf("missing src, e.g. ::: figure src:photo.jpg")
@@ -35,14 +35,14 @@ func renderFigure(_ *core.Context, b *core.Block) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	alt := b.Attrs["alt"]
+	alt, caption := ctx.Vars(b.Attrs["alt"]), ctx.Vars(b.Attrs["caption"])
 	if alt == "" {
-		alt = b.Attrs["caption"]
+		alt = caption
 	}
 	var out strings.Builder
 	out.WriteString(`<figure class="orna-figure ` + align + `"` + style + `><img src="` + html.EscapeString(src) + `" alt="` + html.EscapeString(alt) + `" loading="lazy">`)
-	if c := b.Attrs["caption"]; c != "" {
-		out.WriteString(`<figcaption>` + html.EscapeString(c) + `</figcaption>`)
+	if caption != "" {
+		out.WriteString(`<figcaption>` + html.EscapeString(caption) + `</figcaption>`)
 	}
 	out.WriteString(`</figure>`)
 	return out.String(), nil

@@ -21,8 +21,8 @@ func init() {
 .orna-button-small{font-size:.875em;padding:6px 14px;border-radius:8px}.orna-button-big{font-size:1.2em;padding:14px 30px;border-radius:12px}`})
 }
 
-func renderButton(_ *core.Context, b *core.Block) (string, error) {
-	href := b.Attrs["href"]
+func renderButton(ctx *core.Context, b *core.Block) (string, error) {
+	href := ctx.Vars(b.Attrs["href"])
 	if err := core.SafeLink(href, true); err != nil {
 		return "", err
 	}
@@ -42,7 +42,7 @@ func renderButton(_ *core.Context, b *core.Block) (string, error) {
 			return "", fmt.Errorf("unknown option %q (use new-tab, secondary, small, medium or big)", a)
 		}
 	}
-	label := strings.TrimSpace(b.Body)
+	label := strings.TrimSpace(ctx.Vars(b.Body))
 	if label == "" {
 		label = "Open"
 	}

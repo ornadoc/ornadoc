@@ -7,6 +7,8 @@ import "strings"
 // data point by point. Print (PDF) and reduced motion show the final state; a
 // hidden slide holds its animations so they replay when it is shown. The attention
 // effects (pulse to spin) move a block already there, so they leave --orna-t alone.
+// Effects such as drop and roll outgrow a phone screen while they play: clipping at
+// the window edge keeps the page from scrolling sideways, and sticky blocks still stick.
 // Wipes end at a negative inset so shadows outside the block stay visible.
 const animationCSS = `@property --orna-t{syntax:"<number>";inherits:true;initial-value:1}
 @keyframes orna-draw{from{--orna-t:0}to{--orna-t:1}}
@@ -40,7 +42,7 @@ const animationCSS = `@property --orna-t{syntax:"<number>";inherits:true;initial
 @keyframes orna-float{0%,100%{transform:none}50%{transform:translateY(-.5em)}}
 @keyframes orna-flash{0%,50%,100%{opacity:1}25%,75%{opacity:.2}}
 @keyframes orna-spin{from{transform:none}to{transform:rotate(360deg)}}
-@media screen{.orna-slide:not(.orna-on) *{animation:none!important}}
+@media screen{html,body{overflow-x:clip}.orna-slide:not(.orna-on) *{animation:none!important}}
 @media print,(prefers-reduced-motion:reduce){*{animation:none!important}}
 `
 

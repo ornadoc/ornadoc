@@ -13,3 +13,10 @@ Direct: 55
 
 ::: chart area stacked title:"From a file" src:data.csv
 :::
+
+::: chart bar title:"Why customers leave" legend:bottom
+Too expensive for a small team: 42
+Missing an integration they need: 31
+Moved to a tool their company already pays for: 24
+Project ended: 12
+:::

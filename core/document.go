@@ -6,6 +6,7 @@ package core
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,7 @@ type Options struct {
 type Result struct {
 	HTML    []byte
 	Meta    map[string]string // front matter
+	Missing []string          // site mode: links to .orna/.md pages that do not exist
 	Scripts map[string]string // site mode or ExternalScripts: "_orna/name.js" -> content
 }
 
@@ -61,6 +63,7 @@ func (c *Context) newMarkdown() goldmark.Markdown {
 	return goldmark.New(
 		goldmark.WithExtensions(extension.GFM, extension.Footnote, extension.Typographer, emoji.Emoji),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID(),
+			parser.WithASTTransformers(util.Prioritized(linkTransformer{c}, 100)),
 			parser.WithInlineParsers(util.Prioritized(&syntaxParser{c: c, trigger: ':'}, 50),
 				util.Prioritized(&syntaxParser{c: c, trigger: '{'}, 50),
 				util.Prioritized(&syntaxParser{c: c, trigger: '$'}, 50))),
@@ -132,6 +135,11 @@ func prepare(src []byte, o Options, w *work) (meta map[string]string, body strin
 	if meta, err = normalize(meta); err != nil {
 		return nil, "", 0, err
 	}
+	if t, ok := meta["title"]; ok {
+		vars := maps.Clone(meta)
+		delete(vars, "title") // {{title}} in the title itself stays text
+		meta["title"] = ExpandVars(t, vars)
+	}
 	if body, err = applyTemplate(body, meta, line, w); err != nil {
 		return nil, "", 0, err
 	}
@@ -177,10 +185,13 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 		return nil, err
 	}
 	html = postProcess(html, c)
-	res := &Result{Meta: meta}
+	res := &Result{Meta: meta, Missing: c.missing}
 	res.HTML = page.wrap(html, c, res)
 	return res, nil
 }
+
+// bom is the invisible mark some Windows editors put at the start of a file.
+const bom = "\ufeff"
 
 // SplitFrontMatter reads a leading `---` block of `key: value` lines. It
 // returns the values, the body and the body's first line number. Keys are
@@ -189,6 +200,7 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 // group.key (`seo:` then `  description: x` is seo.description).
 func SplitFrontMatter(src string) (map[string]string, string, int) {
 	meta := map[string]string{}
+	src = strings.TrimPrefix(src, bom)
 	if !strings.HasPrefix(src, "---\n") {
 		return meta, src, 1
 	}

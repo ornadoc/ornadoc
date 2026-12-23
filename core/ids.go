@@ -38,7 +38,8 @@ func takeID(b *Block) (string, error) {
 // and the id the author set, if any. Most blocks already carry their kind's
 // class and have no id, and come back unchanged, without a copy.
 func (c *Context) markBlock(b *Block, id, html string) (string, error) {
-	m := openTagRe.FindStringSubmatchIndex(html)
+	// The match ends at the first ">": do not hand the regexp the whole block.
+	m := openTagRe.FindStringSubmatchIndex(html[:strings.IndexByte(html, '>')+1])
 	if b.Name == "include" || m == nil {
 		return html, nil
 	}

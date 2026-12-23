@@ -46,7 +46,7 @@ func renderOpenAPI(ctx *core.Context, b *core.Block) (string, error) {
 		d.schemas = spec.obj("definitions") // Swagger 2
 	}
 	d.out.WriteString(`<div class="orna-openapi"` + style + `>`)
-	if err := d.header(b.Attrs["title"]); err != nil {
+	if err := d.header(ctx.Vars(b.Attrs["title"])); err != nil {
 		return "", err
 	}
 	if err := d.operations(); err != nil {
@@ -302,6 +302,13 @@ func (d *apiDoc) typeOf(s any, depth int) string {
 		}
 	}
 	t := o.str("type")
+	if l := o.list("type"); len(l) > 0 { // OpenAPI 3.1: type: [string, "null"]
+		names := make([]string, len(l))
+		for i, x := range l {
+			names[i] = fmt.Sprint(x)
+		}
+		t = strings.Join(names, " | ")
+	}
 	switch {
 	case t == "array":
 		t = "array of " + d.typeOf(o.get("items"), depth+1)
