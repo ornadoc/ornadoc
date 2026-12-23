@@ -3,6 +3,7 @@ package ornadoc
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -66,5 +67,26 @@ func TestPrintServerRoot(t *testing.T) {
 	}
 	if err := HTMLToPDF([]byte("x"), root, filepath.Join(root, "old.pdf")); err == nil {
 		t.Error("an old PDF left untouched must not count as success")
+	}
+}
+
+func TestFindChromePrefersHeadlessShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("executables need an extension on Windows")
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"google-chrome", "chrome-headless-shell"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("ORNA_CHROME", "")
+	if got, err := findChrome(); err != nil || got != filepath.Join(dir, "chrome-headless-shell") {
+		t.Errorf("findChrome() = %q, %v", got, err)
+	}
+	t.Setenv("ORNA_CHROME", "/my/chrome")
+	if got, _ := findChrome(); got != "/my/chrome" {
+		t.Errorf("ORNA_CHROME must win, got %q", got)
 	}
 }

@@ -29,12 +29,13 @@ var chromePaths = []string{
 }
 
 // findChrome returns a headless-capable browser: $ORNA_CHROME, else the first
-// found on PATH or in chromePaths.
+// found on PATH or in chromePaths. chrome-headless-shell comes first: it
+// starts about three times faster than full Chrome.
 func findChrome() (string, error) {
 	if p := os.Getenv("ORNA_CHROME"); p != "" {
 		return p, nil
 	}
-	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"} {
+	for _, name := range []string{"chrome-headless-shell", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"} {
 		if p, err := exec.LookPath(name); err == nil {
 			return p, nil
 		}

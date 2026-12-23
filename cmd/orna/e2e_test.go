@@ -338,7 +338,7 @@ func TestE2EPDF(t *testing.T) {
 		t.Skip("-short")
 	}
 	found := false
-	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser"} {
+	for _, name := range []string{"chrome-headless-shell", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser"} {
 		if _, err := exec.LookPath(name); err == nil {
 			found = true
 		}
