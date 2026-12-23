@@ -24,9 +24,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -50,6 +52,10 @@ const RunTimeout = 10 * time.Second
 
 // BuildTimeout stops an after-build command that hangs.
 const BuildTimeout = 2 * time.Minute
+
+// waitDelay is how long a stopped command's children may keep its output open;
+// without it, one that hangs would hold up the build past the timeout.
+const waitDelay = 2 * time.Second
 
 // Plugin is a parsed plugin.yaml.
 type Plugin struct {
@@ -117,43 +123,53 @@ func Read(dir string) (*Plugin, error) {
 	if !nameRe.MatchString(p.Name) {
 		return nil, fmt.Errorf("%s: name %q must be lowercase letters, digits and -", Manifest, p.Name)
 	}
-	for n, vars := range p.Themes {
+	for _, n := range sortedKeys(p.Themes) {
+		vars := p.Themes[n]
 		if !nameRe.MatchString(n) {
 			return nil, fmt.Errorf("theme %q: names are lowercase letters, digits and -", n)
 		}
-		for k, v := range vars {
-			if _, err := core.CSSValue(v); err != nil {
+		for _, k := range sortedKeys(vars) {
+			if _, err := core.CSSValue(vars[k]); err != nil {
 				return nil, fmt.Errorf("theme %s: %s: %w", n, k, err)
 			}
 		}
 	}
-	for n, bl := range p.Blocks {
-		if err := checkBlock(n, bl, false); err != nil {
-			return nil, fmt.Errorf("block %w", err)
-		}
-	}
-	for n, bl := range p.Fences {
-		if err := checkBlock(n, bl, true); err != nil {
-			return nil, fmt.Errorf("fence %w", err)
-		}
-	}
-	for n, bl := range p.Inlines {
-		if err := checkBlock(n, bl, true); err != nil {
-			return nil, fmt.Errorf("inline %w", err)
+	for _, k := range p.kinds() {
+		for _, n := range sortedKeys(k.blocks) { // the same error first on every run
+			if err := checkBlock(n, k.blocks[n], k.jsOnly); err != nil {
+				return nil, fmt.Errorf("%s %w", k.name, err)
+			}
 		}
 	}
 	return p, nil
 }
 
-// checkBlock checks a block or fence. A fence may have only js: its source
-// then stays text for the script to read.
-func checkBlock(n string, bl Block, fence bool) error {
+// kind is one of the three sorts of elements a plugin can add.
+type kind struct {
+	name     string
+	blocks   map[string]Block
+	jsOnly   bool // may have only js: its source then stays text for the script to read
+	exists   func(name string) bool
+	register func(name string, d core.Directive)
+	render   func(Block, *core.Context, *core.Block) (string, error)
+}
+
+func (p *Plugin) kinds() []kind {
+	return []kind{
+		{"block", p.Blocks, false, core.IsBlock, core.Register, p.render},
+		{"fence", p.Fences, true, core.IsFence, core.RegisterFence, p.render},
+		{"inline", p.Inlines, true, core.IsInline, core.RegisterInline, p.renderInline},
+	}
+}
+
+// checkBlock checks a block, fence or inline element.
+func checkBlock(n string, bl Block, jsOnly bool) error {
 	if !nameRe.MatchString(n) {
 		return fmt.Errorf("%q: names are lowercase letters, digits and -", n)
 	}
 	tpl, run := bl.Template != "", len(bl.Run) > 0
-	if tpl && run || !tpl && !run && !(fence && len(bl.JS) > 0) {
-		if fence {
+	if tpl && run || !tpl && !run && !(jsOnly && len(bl.JS) > 0) {
+		if jsOnly {
 			return fmt.Errorf("%s: give template, run or js", n)
 		}
 		return fmt.Errorf("%s: give either template or run", n)
@@ -168,7 +184,7 @@ func checkBlock(n string, bl Block, fence bool) error {
 // dir means no plugins.
 func List(dir string) ([]*Plugin, error) {
 	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
@@ -213,35 +229,17 @@ func (p *Plugin) register() error {
 		}
 		core.RegisterTheme(n, core.Theme{Vars: p.Themes[n]})
 	}
-	for _, n := range sortedKeys(p.Blocks) {
-		if core.IsBlock(n) {
-			return fmt.Errorf("block %q already exists", n)
+	for _, k := range p.kinds() {
+		for _, n := range sortedKeys(k.blocks) {
+			if k.exists(n) {
+				return fmt.Errorf("%s %q already exists", k.name, n)
+			}
+			d, err := p.directive(k.blocks[n], k.render)
+			if err != nil {
+				return fmt.Errorf("%s %s: %w", k.name, n, err)
+			}
+			k.register(n, d)
 		}
-		d, err := p.directive(p.Blocks[n], p.render)
-		if err != nil {
-			return fmt.Errorf("block %s: %w", n, err)
-		}
-		core.Register(n, d)
-	}
-	for _, n := range sortedKeys(p.Fences) {
-		if core.IsFence(n) {
-			return fmt.Errorf("fence %q already exists", n)
-		}
-		d, err := p.directive(p.Fences[n], p.render)
-		if err != nil {
-			return fmt.Errorf("fence %s: %w", n, err)
-		}
-		core.RegisterFence(n, d)
-	}
-	for _, n := range sortedKeys(p.Inlines) {
-		if core.IsInline(n) {
-			return fmt.Errorf("inline %q already exists", n)
-		}
-		d, err := p.directive(p.Inlines[n], p.renderInline)
-		if err != nil {
-			return fmt.Errorf("inline %s: %w", n, err)
-		}
-		core.RegisterInline(n, d)
 	}
 	return nil
 }
@@ -310,11 +308,9 @@ func (p *Plugin) render(bl Block, ctx *core.Context, b *core.Block) (string, err
 		}
 		return open + title + `<pre>` + html.EscapeString(b.Body) + `</pre></div>`, nil
 	}
-	src := fill(bl.Template, b)
-	if len(bl.Run) > 0 {
-		if src, err = p.run(bl.Run, b, ctx); err != nil {
-			return "", err
-		}
+	src, err := p.source(bl, ctx, b)
+	if err != nil {
+		return "", err
 	}
 	out, err := ctx.Render(src, b.Line+1)
 	if err != nil {
@@ -335,18 +331,24 @@ func (p *Plugin) renderInline(bl Block, ctx *core.Context, b *core.Block) (strin
 	if bl.Template == "" && len(bl.Run) == 0 {
 		return span + ` data-label="` + html.EscapeString(b.Body) + `"` + style + `></span>`, nil
 	}
-	open := span + style + `>`
-	src := fill(bl.Template, b)
-	if len(bl.Run) > 0 {
-		if src, err = p.run(bl.Run, b, ctx); err != nil {
-			return "", err
-		}
+	src, err := p.source(bl, ctx, b)
+	if err != nil {
+		return "", err
 	}
 	out, err := ctx.Inline(strings.TrimSpace(src))
 	if err != nil {
 		return "", err
 	}
-	return open + out + `</span>`, nil
+	return span + style + `>` + out + `</span>`, nil
+}
+
+// source is the Ornadoc source of a block: what its command prints, else its
+// filled-in template.
+func (p *Plugin) source(bl Block, ctx *core.Context, b *core.Block) (string, error) {
+	if len(bl.Run) > 0 {
+		return p.run(bl.Run, b, ctx)
+	}
+	return fill(bl.Template, b), nil
 }
 
 var placeholderRe = regexp.MustCompile(`\$\{([a-z0-9-]+)\}`)
@@ -378,8 +380,13 @@ func (p *Plugin) run(argv []string, b *core.Block, c *core.Context) (string, err
 	for k, v := range b.Attrs {
 		env = append(env, optEnv(k, v))
 	}
+	return p.output(argv, env, bytes.NewReader(data))
+}
+
+// output runs argv like exec and returns what it prints; an error includes its stderr.
+func (p *Plugin) output(argv, env []string, stdin io.Reader) (string, error) {
 	var stdout, stderr bytes.Buffer
-	if err := p.exec(argv, env, bytes.NewReader(data), &stdout, &stderr, RunTimeout); err != nil {
+	if err := p.exec(argv, env, stdin, &stdout, &stderr, RunTimeout); err != nil {
 		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
@@ -423,12 +430,12 @@ func (p *Plugin) headHook() core.HeadHook {
 		if err != nil {
 			return "", err
 		}
-		var stdout, stderr bytes.Buffer
-		if err := p.exec(p.Head, env, nil, &stdout, &stderr, RunTimeout); err != nil {
-			return "", fmt.Errorf("head: %w: %s", err, strings.TrimSpace(stderr.String()))
+		out, err := p.output(p.Head, env, nil)
+		if err != nil {
+			return "", fmt.Errorf("head: %w", err)
 		}
-		cache[key] = stdout.String()
-		return cache[key], nil
+		cache[key] = out
+		return out, nil
 	}
 }
 
@@ -450,6 +457,7 @@ func (p *Plugin) exec(argv, env []string, stdin io.Reader, stdout, stderr io.Wri
 		env = append(slices.Clone(env), "ORNA="+self) // a plugin that runs orna runs this one
 	}
 	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = p.Dir, env, stdin, stdout, stderr
+	cmd.WaitDelay = waitDelay
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			err = fmt.Errorf("timed out after %s", timeout)
@@ -496,11 +504,10 @@ func abs(dir string) string {
 }
 
 func sortedKeys[V any](m map[string]V) []string {
-	keys := slices.Sorted(maps.Keys(m))
-	return keys
+	return slices.Sorted(maps.Keys(m))
 }
 
-// SourceFile, in an installed plugin's folder, holds where it was installed
+// SourceFile is the file in an installed plugin's folder that says where it came
 // from (a folder or a git URL), for Update.
 const SourceFile = ".source"
 
@@ -583,10 +590,15 @@ func Update(arg, dir string) (old, updated *Plugin, err error) {
 	return old, updated, err
 }
 
+// isGitURL reports whether src names a git repository rather than a folder.
+func isGitURL(src string) bool {
+	return strings.Contains(src, "://") || strings.HasPrefix(src, "git@")
+}
+
 // fetch returns a folder holding the plugin at src: src itself, or a fresh
 // clone when src is a git URL. cleanup removes the clone.
 func fetch(src string) (from string, cleanup func(), err error) {
-	if !strings.Contains(src, "://") && !strings.HasPrefix(src, "git@") {
+	if !isGitURL(src) {
 		return src, func() {}, nil
 	}
 	tmp, err := os.MkdirTemp("", "orna-plugin-")
@@ -606,7 +618,7 @@ func fetch(src string) (from string, cleanup func(), err error) {
 // install copies the plugin in folder from to dst, which must not exist,
 // and records src (absolute, for a folder) as its source.
 func install(from, src, dst string) error {
-	if !strings.Contains(src, "://") && !strings.HasPrefix(src, "git@") {
+	if !isGitURL(src) {
 		src = abs(src)
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {

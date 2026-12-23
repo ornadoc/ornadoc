@@ -74,9 +74,8 @@ func renderPages(ctx *core.Context, b *core.Block) (string, error) {
 	var cards strings.Builder
 	for _, e := range entries {
 		name := e.Name()
-		ext := strings.ToLower(filepath.Ext(name))
 		stem := strings.TrimSuffix(name, filepath.Ext(name))
-		if e.IsDir() || ext != ".orna" && ext != ".md" || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || strings.EqualFold(stem, "index") {
+		if e.IsDir() || !core.IsDocument(name) || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || strings.EqualFold(stem, "index") {
 			continue
 		}
 		src, err := ctx.ReadFile(name) // keeps the root, symlink and hidden-file checks
@@ -103,7 +102,7 @@ func renderPages(ctx *core.Context, b *core.Block) (string, error) {
 
 // pageCard renders one page's card from its front matter and first heading.
 func pageCard(ctx *core.Context, name, stem, src string) (string, error) {
-	meta, body, _ := core.SplitFrontMatter(strings.ReplaceAll(src, "\r\n", "\n"))
+	meta, body, _ := core.SplitFrontMatter(src)
 	if meta["draft"] == "true" && ctx.HideDrafts() {
 		return "", nil
 	}
@@ -128,12 +127,11 @@ func pageCard(ctx *core.Context, name, stem, src string) (string, error) {
 		out.WriteString(`<img class="orna-card-image" src="` + html.EscapeString(img) + `" alt="" loading="lazy">`)
 	}
 	if icon := meta["card.icon"]; icon != "" {
-		emoji, err := ctx.Markdown(":" + icon + ":")
+		emoji, ok, err := ctx.Emoji(icon)
 		if err != nil {
 			return "", err
 		}
-		emoji = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(emoji), "<p>"), "</p>"))
-		if emoji == ":"+html.EscapeString(icon)+":" {
+		if !ok {
 			emoji = html.EscapeString(icon) // not an emoji name: an emoji or short text as written
 		}
 		out.WriteString(`<div class="orna-card-icon" aria-hidden="true">` + emoji + `</div>`)

@@ -15,7 +15,7 @@ import (
 var (
 	headingRe = regexp.MustCompile(`(?s)<h([1-6]) id="([^"]*)">(.*?)</h[1-6]>`)
 	tagRe     = regexp.MustCompile(`<[^>]+>`)
-	// TOCPlaceholder is filled with the table of contents after rendering.
+	// tocRe matches TOC's placeholder, filled with the table of contents after rendering.
 	// Documents cannot produce it: their raw HTML is escaped.
 	tocRe = regexp.MustCompile(`<nav( id="[\w-]+")?( style="[^"]*")? class="orna-toc" data-depth="([1-6])" data-title="([^"]*)"></nav>`)
 	// linkValueRe is a link value rewritten in site mode, up to its closing
@@ -33,13 +33,13 @@ type heading struct {
 	id, text string
 }
 
-// postProcess makes heading ids unique (markdown is rendered per segment, so
-// two "Overview" headings would collide), fills tables of contents and, in
-// site mode, rewrites links.
 // mdTableRe matches tables written by goldmark ("<table>\n"), not the ones
 // fences build, which have their own scrolling frame.
 var mdTableRe = regexp.MustCompile(`(?s)<table>\n.*?</table>\n`)
 
+// postProcess makes heading ids unique (markdown is rendered per segment, so
+// two "Overview" headings would collide), fills tables of contents and, in
+// site mode, rewrites links.
 func postProcess(out string, c *Context) string {
 	// Each pass copies the page, so skip the ones with nothing to do.
 	if strings.Contains(out, "<table>\n") {

@@ -16,7 +16,6 @@ import (
 	"time"
 )
 
-// findChrome returns a headless-capable browser: $ORNA_CHROME or the first found on PATH.
 // chromePaths are the usual install locations on macOS and Windows, where
 // browsers are not on PATH.
 var chromePaths = []string{
@@ -29,6 +28,8 @@ var chromePaths = []string{
 	`${ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe`,
 }
 
+// findChrome returns a headless-capable browser: $ORNA_CHROME, else the first
+// found on PATH or in chromePaths.
 func findChrome() (string, error) {
 	if p := os.Getenv("ORNA_CHROME"); p != "" {
 		return p, nil
@@ -76,6 +77,7 @@ func HTMLToPDFRoot(page []byte, baseDir, rootDir, pdfPath string) error {
 	cmd := exec.CommandContext(ctx, chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
 		"--virtual-time-budget=15000", // let scripts (math, plugin diagrams) finish before printing
 		"--print-to-pdf="+out, pageURL)
+	cmd.WaitDelay = 5 * time.Second // Chrome's child processes may keep the output open after a timeout
 	if msg, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("chrome print failed: %w\n%s", err, msg)
 	}
@@ -96,7 +98,7 @@ if(!/^(https?:|mailto:|#)/i.test(a.getAttribute("href")))a.removeAttribute("href
 func BeforeBodyEnd(page []byte, s string) []byte {
 	i := bytes.LastIndex(page, []byte("</body>"))
 	if i < 0 {
-		return append(page, s...)
+		return slices.Concat(page, []byte(s)) // append could write into the caller's array
 	}
 	return slices.Concat(page[:i], []byte(s), page[i:]) // one copy, not three
 }

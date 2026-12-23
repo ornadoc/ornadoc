@@ -222,7 +222,7 @@ func maskCode(body string) string {
 	inFence := ""
 	for i, l := range lines {
 		was := inFence
-		inFence = fence(l, inFence)
+		inFence = Fence(l, inFence)
 		if !strings.Contains(l, "{{") {
 			continue
 		}

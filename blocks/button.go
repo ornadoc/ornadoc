@@ -1,11 +1,11 @@
 package blocks
 
 import (
-	"github.com/ornadoc/ornadoc/core"
-
 	"fmt"
 	"html"
 	"strings"
+
+	"github.com/ornadoc/ornadoc/core"
 )
 
 // ::: button href:https://example.com background-color:#6366f1

@@ -68,7 +68,7 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 				continue
 			}
 		}
-		inFence = fence(line, inFence)
+		inFence = Fence(line, inFence)
 		var m []string
 		if inFence == "" && lc == ':' {
 			m = openRe.FindStringSubmatch(line)
@@ -86,7 +86,7 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 		if !ok {
 			return "", fmt.Errorf("line %d: unknown block %q", lineNo, m[1])
 		}
-		args, attrs, err := parseAttrs(m[2])
+		args, attrs, err := ParseAttrs(m[2])
 		if err != nil {
 			return "", fmt.Errorf("line %d: %w", lineNo, err)
 		}
@@ -106,7 +106,7 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("line %d: %s: %w", lineNo, m[1], err)
 		}
-		c.use("::" + m[1])
+		c.Use("::" + m[1])
 		html, err := d.Render(c, b)
 		if err != nil {
 			return "", fmt.Errorf("line %d: %s: %w", lineNo, m[1], err)
@@ -128,7 +128,7 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 func (c *Context) renderFence(d Directive, lines []string, i, lineNo int, m []string) (int, string, error) {
 	end := -1
 	for j := i + 1; j < len(lines); j++ {
-		if fence(lines[j], m[1]) == "" {
+		if Fence(lines[j], m[1]) == "" {
 			end = j
 			break
 		}
@@ -136,7 +136,7 @@ func (c *Context) renderFence(d Directive, lines []string, i, lineNo int, m []st
 	if end < 0 {
 		return 0, "", fmt.Errorf("line %d: %s: missing closing %s", lineNo, m[2], m[1])
 	}
-	args, attrs, err := parseAttrs(m[3])
+	args, attrs, err := ParseAttrs(m[3])
 	if err != nil {
 		return 0, "", fmt.Errorf("line %d: %w", lineNo, err)
 	}
@@ -146,7 +146,7 @@ func (c *Context) renderFence(d Directive, lines []string, i, lineNo int, m []st
 	if err != nil {
 		return 0, "", fmt.Errorf("line %d: %s: %w", lineNo, m[2], err)
 	}
-	c.use("``" + strings.ToLower(m[2]))
+	c.Use("``" + strings.ToLower(m[2]))
 	html, err := d.Render(c, b)
 	if err != nil {
 		return 0, "", fmt.Errorf("line %d: %s: %w", lineNo, m[2], err)
@@ -157,9 +157,10 @@ func (c *Context) renderFence(d Directive, lines []string, i, lineNo int, m []st
 	return end, html, nil
 }
 
-// fence tracks code fences: it returns the open fence marker after line, or "".
-// A fence closes only on the same char with at least the opener's length.
-func fence(line, open string) string {
+// Fence tracks code fences: it returns the open fence marker after line, or "".
+// A fence closes only on the same char with at least the opener's length and
+// nothing after it.
+func Fence(line, open string) string {
 	if c := lead(line); c != '`' && c != '~' {
 		return open
 	}
@@ -172,7 +173,7 @@ func fence(line, open string) string {
 			return ""
 		}
 		return m[1]
-	case m[1][0] == open[0] && len(m[1]) >= len(open):
+	case m[1][0] == open[0] && len(m[1]) >= len(open) && strings.TrimSpace(line) == m[1]:
 		return ""
 	}
 	return open
@@ -201,7 +202,7 @@ func inlineTicks(line, marker string) bool {
 func FirstHeading(body string) string {
 	open := ""
 	for l := range strings.SplitSeq(body, "\n") {
-		if open = fence(l, open); open == "" && strings.HasPrefix(l, "# ") {
+		if open = Fence(l, open); open == "" && strings.HasPrefix(l, "# ") {
 			return strings.TrimSpace(l[2:])
 		}
 	}
@@ -222,7 +223,7 @@ func findClose(lines []string, start int) (int, error) {
 	depth, inFence := 1, ""
 	for j := start; j < len(lines); j++ {
 		wasIn := inFence != ""
-		if inFence = fence(lines[j], inFence); wasIn || inFence != "" {
+		if inFence = Fence(lines[j], inFence); wasIn || inFence != "" {
 			continue
 		}
 		if lead(lines[j]) != ':' {
@@ -242,9 +243,9 @@ func findClose(lines []string, start int) (int, error) {
 
 var attrRe = regexp.MustCompile(`\s*(?:([\w-]+)\s*[=:]\s*(?:"([^"]*)"|'([^']*)'|(\S+?));?(?:\s|$)|"([^"]*)"|(\S+))`)
 
-// parseAttrs splits `warning title:"Hi there" background-color:#fff` into args
+// ParseAttrs splits `warning title:"Hi there" background-color:#fff` into args
 // and attrs. Values may use : or =, with optional spaces and a trailing ;.
-func parseAttrs(s string) ([]string, map[string]string, error) {
+func ParseAttrs(s string) ([]string, map[string]string, error) {
 	args, attrs := []string{}, map[string]string{}
 	s = strings.TrimSpace(s)
 	for len(s) > 0 {

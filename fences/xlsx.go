@@ -13,7 +13,7 @@ import (
 
 const (
 	maxXMLPart = 64 << 20 // bytes per unzipped part, guards against zip bombs
-	maxCells   = 1_000_000
+	maxColumns = 16384    // Excel's own limit
 )
 
 type xlsxWorkbook struct {
@@ -86,8 +86,8 @@ func readXLSX(data []byte, sheetName string) ([][]string, error) {
 	if target == "" {
 		return nil, fmt.Errorf("sheet %q not found (sheets: %s)", sheetName, strings.Join(names, ", "))
 	}
-	if strings.HasPrefix(target, "/") {
-		target = strings.TrimPrefix(target, "/")
+	if after, ok := strings.CutPrefix(target, "/"); ok {
+		target = after
 	} else {
 		target = path.Join("xl", target)
 	}
@@ -111,11 +111,11 @@ func readXLSX(data []byte, sheetName string) ([][]string, error) {
 			r = i
 		}
 		for j, c := range row.Cells {
-			if cells++; cells > maxCells {
-				return nil, fmt.Errorf("sheet has more than %d cells", maxCells)
+			if cells++; cells > maxTableCells {
+				return nil, fmt.Errorf("sheet has more than %d cells", maxTableCells)
 			}
 			col := colIndex(c.Ref, j)
-			if r >= maxCells || col >= 16384 {
+			if r >= maxTableCells || col >= maxColumns {
 				return nil, fmt.Errorf("cell %q is out of range", c.Ref)
 			}
 			width = max(width, col+1)
@@ -161,7 +161,7 @@ func cellValue(typ, v string, inline xlsxText, shared []xlsxText) string {
 func colIndex(ref string, fallback int) int {
 	n := 0
 	for _, ch := range ref {
-		if ch < 'A' || ch > 'Z' {
+		if ch < 'A' || ch > 'Z' || n > maxColumns { // already out of range: more letters would overflow
 			break
 		}
 		n = n*26 + int(ch-'A'+1)

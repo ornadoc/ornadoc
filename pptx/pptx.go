@@ -1,4 +1,4 @@
-// Package pptx exports a Ornadoc slide deck (layout: slides) as an editable
+// Package pptx exports an Ornadoc slide deck (layout: slides) as an editable
 // PowerPoint file, which Google Slides and Keynote open too. Headings,
 // paragraphs, lists, tables, chart data and local pictures become real
 // PowerPoint text, tables and pictures; the look of cards, charts and
@@ -29,7 +29,7 @@ const (
 	maxSlides  = 500
 )
 
-// Build converts a Ornadoc deck to a .pptx file.
+// Build converts an Ornadoc deck to a .pptx file.
 func Build(src []byte, o core.Options) ([]byte, error) {
 	meta, body, line, err := core.Prepare(src, o)
 	if err != nil {
@@ -142,7 +142,7 @@ func write(title string, slides []*slide, c palette, bg *picture) ([]byte, error
 			exts[p.ext] = true
 			fmt.Fprintf(&r, `<Relationship Id="rIdP%d" Type="%s/image" Target="../media/%s"/>`, j+1, relNS, name)
 		}
-		w.xml(fmt.Sprintf("ppt/slides/_rels/slide%d.xml.rels", n), rels_(r.String()))
+		w.xml(fmt.Sprintf("ppt/slides/_rels/slide%d.xml.rels", n), relsXML(r.String()))
 		fmt.Fprintf(&types, `<Override PartName="/ppt/slides/slide%d.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`, n)
 		fmt.Fprintf(&presRels, `<Relationship Id="rIdS%d" Type="%s/slide" Target="slides/slide%d.xml"/>`, n, relNS, n)
 		fmt.Fprintf(&sldIDs, `<p:sldId id="%d" r:id="rIdS%d"/>`, 255+n, n)
@@ -173,14 +173,14 @@ func write(title string, slides []*slide, c palette, bg *picture) ([]byte, error
 		`<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>`+
 		`<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>`+
 		types.String()+`</Types>`)
-	w.xml("_rels/.rels", rels_(`<Relationship Id="rId1" Type="`+relNS+`/officeDocument" Target="ppt/presentation.xml"/>`+
+	w.xml("_rels/.rels", relsXML(`<Relationship Id="rId1" Type="`+relNS+`/officeDocument" Target="ppt/presentation.xml"/>`+
 		`<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>`+
 		`<Relationship Id="rId3" Type="`+relNS+`/extended-properties" Target="docProps/app.xml"/>`))
 	w.xml("docProps/core.xml", `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>`+esc(title)+`</dc:title></cp:coreProperties>`)
 	w.xml("docProps/app.xml", `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Ornadoc</Application></Properties>`)
 	w.xml("ppt/presentation.xml", `<p:presentation `+ns+` saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdM"/></p:sldMasterIdLst>`+
 		`<p:sldIdLst>`+sldIDs.String()+`</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`)
-	w.xml("ppt/_rels/presentation.xml.rels", rels_(`<Relationship Id="rIdM" Type="`+relNS+`/slideMaster" Target="slideMasters/slideMaster1.xml"/>`+
+	w.xml("ppt/_rels/presentation.xml.rels", relsXML(`<Relationship Id="rIdM" Type="`+relNS+`/slideMaster" Target="slideMasters/slideMaster1.xml"/>`+
 		`<Relationship Id="rIdT" Type="`+relNS+`/theme" Target="theme/theme1.xml"/>`+
 		`<Relationship Id="rIdP" Type="`+relNS+`/presProps" Target="presProps.xml"/>`+
 		`<Relationship Id="rIdV" Type="`+relNS+`/viewProps" Target="viewProps.xml"/>`+
@@ -194,11 +194,11 @@ func write(title string, slides []*slide, c palette, bg *picture) ([]byte, error
 		`<p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="3600" b="1"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle>`+
 		`<p:bodyStyle><a:lvl1pPr><a:defRPr sz="2000"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:bodyStyle>`+
 		`<p:otherStyle><a:lvl1pPr><a:defRPr sz="1800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>`)
-	w.xml("ppt/slideMasters/_rels/slideMaster1.xml.rels", rels_(masterRels))
+	w.xml("ppt/slideMasters/_rels/slideMaster1.xml.rels", relsXML(masterRels))
 	w.xml("ppt/slideLayouts/slideLayout1.xml", `<p:sldLayout `+ns+` type="titleOnly" preserve="1"><p:cSld name="Title Only"><p:spTree>`+groupProps+
 		`<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`+
 		`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`)
-	w.xml("ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels_(`<Relationship Id="rId1" Type="`+relNS+`/slideMaster" Target="../slideMasters/slideMaster1.xml"/>`))
+	w.xml("ppt/slideLayouts/_rels/slideLayout1.xml.rels", relsXML(`<Relationship Id="rId1" Type="`+relNS+`/slideMaster" Target="../slideMasters/slideMaster1.xml"/>`))
 	w.xml("ppt/theme/theme1.xml", themeXML(c))
 	if w.err != nil {
 		return nil, w.err
@@ -215,7 +215,7 @@ const (
 	groupProps = `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>`
 )
 
-func rels_(s string) string {
+func relsXML(s string) string {
 	return `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + s + `</Relationships>`
 }
 
@@ -388,6 +388,7 @@ func runsXML(rs []run, size float64, links []string, c palette) string {
 		if r.text == "" {
 			continue
 		}
+		linked := r.link > 0 && r.link <= len(links)
 		fmt.Fprintf(&b, `<a:r><a:rPr lang="en-US" sz="%d"`, int(size*100))
 		if r.bold {
 			b.WriteString(` b="1"`)
@@ -395,11 +396,11 @@ func runsXML(rs []run, size float64, links []string, c palette) string {
 		if r.italic {
 			b.WriteString(` i="1"`)
 		}
-		if r.link > 0 && r.link <= len(links) {
+		if linked {
 			b.WriteString(` u="sng"`)
 		}
 		b.WriteString(` dirty="0">`)
-		if r.link > 0 && r.link <= len(links) {
+		if linked {
 			b.WriteString(`<a:solidFill><a:srgbClr val="` + c.accent + `"/></a:solidFill>`)
 		} else {
 			b.WriteString(`<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>`)
@@ -409,7 +410,7 @@ func runsXML(rs []run, size float64, links []string, c palette) string {
 		} else {
 			b.WriteString(`<a:latin typeface="+mn-lt"/>`)
 		}
-		if r.link > 0 && r.link <= len(links) {
+		if linked {
 			fmt.Fprintf(&b, `<a:hlinkClick r:id="rIdL%d"/>`, r.link)
 		}
 		b.WriteString(`</a:rPr><a:t>` + esc(r.text) + `</a:t></a:r>`)

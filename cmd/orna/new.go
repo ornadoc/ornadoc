@@ -31,11 +31,16 @@ func newDoc(path, kind string) error {
 		"__FILE__", filepath.Base(path),
 		"__DATE__", time.Now().Format("2 January 2006"),
 	).Replace(string(tmpl))
+	return createFile(path, src)
+}
+
+// createFile writes a new file and says so; it never overwrites one.
+func createFile(path, content string) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
-	if _, err = f.WriteString(src); err != nil {
+	if _, err = f.WriteString(content); err != nil {
 		f.Close()
 		return err
 	}

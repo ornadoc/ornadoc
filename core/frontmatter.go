@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -110,10 +111,13 @@ func keyList(m map[string]string) string {
 	return strings.Join(keys, ", ")
 }
 
+// bracesRe matches a {{name}} variable.
+var bracesRe = regexp.MustCompile(`\{\{\s*([A-Za-z][\w-]*)\s*\}\}`)
+
 // ExpandVars replaces each {{name}} in s with its variable; unknown names stay.
 func ExpandVars(s string, meta map[string]string) string {
-	return headerVarRe.ReplaceAllStringFunc(s, func(m string) string {
-		if v, ok := Var(meta, headerVarRe.FindStringSubmatch(m)[1]); ok {
+	return bracesRe.ReplaceAllStringFunc(s, func(m string) string {
+		if v, ok := Var(meta, bracesRe.FindStringSubmatch(m)[1]); ok {
 			return v
 		}
 		return m

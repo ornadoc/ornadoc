@@ -199,9 +199,6 @@ func printCSS(meta map[string]string, bg, muted string, slides bool) (string, er
 var placeholderRe = regexp.MustCompile(`\{pages?\}`)
 
 // cssContent turns "Page {page} of {pages}" into a safe CSS content value.
-// headerVarRe matches {{name}} front matter variables in headers and footers.
-var headerVarRe = regexp.MustCompile(`\{\{\s*([A-Za-z][\w-]*)\s*\}\}`)
-
 func cssContent(s string, meta map[string]string) string {
 	s = strings.ReplaceAll(s, "{title}", meta["title"])
 	s = ExpandVars(s, meta)

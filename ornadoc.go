@@ -1,9 +1,9 @@
-// Package orna renders Ornadoc documents: Markdown plus ::: blocks (boxes,
+// Package ornadoc renders Ornadoc documents: Markdown plus ::: blocks (boxes,
 // cards, grids, sections with backgrounds, charts) into standalone HTML or PDF.
 //
 // The engine lives in core; built-ins live in blocks (::: blocks), fences
 // (```csv, ```math...), inlines (:badge[..]), props (CSS-like properties)
-// and themes. Importing orna registers all built-ins.
+// and themes. Importing ornadoc registers all built-ins.
 package ornadoc
 
 import (

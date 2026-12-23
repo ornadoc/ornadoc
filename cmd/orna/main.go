@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"strings"
 
 	"github.com/ornadoc/ornadoc"
@@ -67,101 +66,117 @@ func versionString() string {
 }
 
 func main() {
-	if len(os.Args) == 2 && (os.Args[1] == "version" || os.Args[1] == "-version" || os.Args[1] == "--version") {
-		fmt.Println("orna", versionString())
-		return
+	if len(os.Args) < 2 {
+		exitUsage()
 	}
-	if len(os.Args) == 2 && slices.Contains([]string{"help", "-help", "--help", "-h"}, os.Args[1]) {
-		fmt.Print(usage)
-		return
-	}
-	if len(os.Args) >= 2 && os.Args[1] == "config" {
-		fs := flag.NewFlagSet("config", flag.ExitOnError)
-		out := fs.String("o", "", "write to this file instead of printing (never overwrites)")
-		_ = fs.Parse(os.Args[2:])
-		if err := writeConfig(*out, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "orna:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) >= 2 && os.Args[1] == "new" {
-		fs := flag.NewFlagSet("new", flag.ExitOnError)
-		kind := fs.String("type", "doc", "starter: "+strings.Join(starterKinds, ", "))
-		if err := newDoc(parseOne(fs, os.Args[2:]), *kind); err != nil {
-			fmt.Fprintln(os.Stderr, "orna:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) >= 2 && os.Args[1] == "plugin" {
-		if err := pluginCmd(os.Args[2:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "orna:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) < 3 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
-	}
-	if err := loadPlugins(); err != nil {
+	if err := run(os.Args[1], os.Args[2:]); err != nil {
 		fmt.Fprintln(os.Stderr, "orna:", err)
 		os.Exit(1)
 	}
-	cmd, args := os.Args[1], os.Args[2:]
+}
+
+func exitUsage() {
+	fmt.Fprint(os.Stderr, usage)
+	os.Exit(2)
+}
+
+// run runs one orna command. Wrong usage exits with status 2.
+func run(cmd string, args []string) error {
+	switch cmd {
+	case "version", "-version", "--version":
+		if len(args) == 0 {
+			fmt.Println("orna", versionString())
+			return nil
+		}
+	case "help", "-help", "--help", "-h":
+		if len(args) == 0 {
+			fmt.Print(usage)
+			return nil
+		}
+	case "config":
+		return configCmd(args)
+	case "new":
+		return newCmd(args)
+	case "plugin":
+		return pluginCmd(args, os.Stdout)
+	case "build", "check", "preview":
+		if len(args) > 0 {
+			return docCmd(cmd, args)
+		}
+	}
+	exitUsage()
+	return nil
+}
+
+func configCmd(args []string) error {
+	fs := flag.NewFlagSet("config", flag.ExitOnError)
+	out := fs.String("o", "", "write to this file instead of printing (never overwrites)")
+	_ = fs.Parse(args)
+	return writeConfig(*out, os.Stdout)
+}
+
+func newCmd(args []string) error {
+	fs := flag.NewFlagSet("new", flag.ExitOnError)
+	kind := fs.String("type", "doc", "starter: "+strings.Join(starterKinds, ", "))
+	return newDoc(parseOne(fs, args), *kind)
+}
+
+// docCmd runs the commands that render documents, with the plugins loaded.
+func docCmd(cmd string, args []string) error {
+	if err := loadPlugins(); err != nil {
+		return err
+	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	config := fs.String("config", "", "shared front matter file (default: $ORNA_CONFIG, else the nearest .ornarc)")
-	var err error
+	root := fs.String("root", "", `folder that "/" paths start from (default: the document's folder)`)
 	switch cmd {
 	case "build":
-		out := fs.String("o", "", "output: .html or .pdf for a document, .pptx for a slide deck, a folder for a site (default dist)")
-		base := fs.String("base", "", "with stdin (-): folder that includes, images and src: files resolve from")
-		root := fs.String("root", "", `folder that "/" paths start from (default: the document's folder)`)
-		in := parseOne(fs, args)
-		if err = useConfig(*config); err != nil {
-			break
-		}
-		if isDir(in) {
-			if *out == "" {
-				*out = "dist"
-			}
-			if err = site.Build(in, *out, os.Stderr); err == nil {
-				err = afterBuild(in, *out)
-			}
-			break
-		}
-		err = build(in, *out, *base, *root)
+		return buildCmd(fs, config, root, args)
 	case "check":
-		root := fs.String("root", "", `folder that "/" paths start from (default: each document's folder)`)
-		_ = fs.Parse(args)
-		if err = useConfig(*config); err != nil {
-			break
-		}
-		if fs.NArg() == 0 {
-			fmt.Fprint(os.Stderr, usage)
-			os.Exit(2)
-		}
-		if check(fs.Args(), *root, os.Stdout) > 0 {
-			os.Exit(1)
-		}
-	case "preview":
-		addr := fs.String("addr", previewAddr(), "listen address; a port range such as 127.0.0.1:4321-4340 takes the first free port")
-		root := fs.String("root", "", `folder that "/" paths start from (default: the document's folder)`)
-		fs.DurationVar(&reloadEvery, "interval", reloadEvery, "how often the open page checks for changes, e.g. 50ms")
-		in := parseOne(fs, args)
-		if err = useConfig(*config); err != nil {
-			break
-		}
-		err = preview(in, *root, *addr)
-	default:
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+		return checkCmd(fs, config, root, args)
 	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "orna:", err)
-		os.Exit(1)
+	return previewCmd(fs, config, root, args)
+}
+
+func buildCmd(fs *flag.FlagSet, config, root *string, args []string) error {
+	out := fs.String("o", "", "output: .html or .pdf for a document, .pptx for a slide deck, a folder for a site (default dist)")
+	base := fs.String("base", "", "with stdin (-): folder that includes, images and src: files resolve from")
+	in := parseOne(fs, args)
+	if err := useConfig(*config); err != nil {
+		return err
 	}
+	if !isDir(in) {
+		return build(in, *out, *base, *root)
+	}
+	dist := cmp.Or(*out, "dist")
+	if err := site.Build(in, dist, os.Stderr); err != nil {
+		return err
+	}
+	return afterBuild(in, dist)
+}
+
+func checkCmd(fs *flag.FlagSet, config, root *string, args []string) error {
+	_ = fs.Parse(args)
+	if err := useConfig(*config); err != nil {
+		return err
+	}
+	if fs.NArg() == 0 {
+		exitUsage()
+	}
+	if check(fs.Args(), *root, os.Stdout) > 0 {
+		os.Exit(1) // each failure is already reported
+	}
+	return nil
+}
+
+func previewCmd(fs *flag.FlagSet, config, root *string, args []string) error {
+	addr := fs.String("addr", previewAddr(), "listen address; a port range such as 127.0.0.1:4321-4340 takes the first free port")
+	fs.DurationVar(&reloadEvery, "interval", reloadEvery, "how often the open page checks for changes, e.g. 50ms")
+	in := parseOne(fs, args)
+	if err := useConfig(*config); err != nil {
+		return err
+	}
+	return preview(in, *root, *addr)
 }
 
 // parseOne parses arguments that name one file or folder, with flags before
@@ -190,18 +205,7 @@ func writeConfig(out string, stdout io.Writer) error {
 		_, err := io.WriteString(stdout, core.DefaultConfig)
 		return err
 	}
-	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return err
-	}
-	if _, err = io.WriteString(f, core.DefaultConfig); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Close(); err == nil {
-		fmt.Fprintln(os.Stderr, "wrote", out)
-	}
-	return err
+	return createFile(out, core.DefaultConfig)
 }
 
 // useConfig makes every page of this run use the config file at path, through

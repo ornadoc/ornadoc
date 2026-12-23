@@ -87,11 +87,11 @@ func TestRender(t *testing.T) {
 }
 
 func TestFrontMatterPage(t *testing.T) {
-	out, err := Render([]byte("---\ntitle: My <Doc>\ntheme:\n  background-color: #0f172a\n  background-image: img/bg.jpg\n---\n# Hi\n::: bogus\n"))
+	_, err := Render([]byte("---\ntitle: My <Doc>\ntheme:\n  background-color: #0f172a\n  background-image: img/bg.jpg\n---\n# Hi\n::: bogus\n"))
 	if err == nil || !strings.Contains(err.Error(), "line 8:") {
 		t.Fatalf("want line 8 error, got %v", err)
 	}
-	out, err = Render([]byte("---\ntitle: My <Doc>\ntheme:\n  background-color: #0f172a\n  background-image: img/bg.jpg\n---\n# Hi\n"))
+	out, err := Render([]byte("---\ntitle: My <Doc>\ntheme:\n  background-color: #0f172a\n  background-image: img/bg.jpg\n---\n# Hi\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

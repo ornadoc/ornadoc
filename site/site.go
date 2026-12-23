@@ -26,9 +26,7 @@ import (
 
 // IsPage reports whether a file is a page (not a partial or other file).
 func IsPage(rel string) bool {
-	base := filepath.Base(rel)
-	ext := strings.ToLower(filepath.Ext(base))
-	return (ext == ".orna" || ext == ".md") && !strings.HasPrefix(base, "_")
+	return core.IsDocument(rel) && !strings.HasPrefix(filepath.Base(rel), "_")
 }
 
 // Routes maps every page ("docs/intro.md", slash form) to its URL from the
@@ -71,7 +69,7 @@ func LoadRoutes(root string) (Routes, error) {
 		if err != nil {
 			return err
 		}
-		meta, _, _ := core.SplitFrontMatter(strings.ReplaceAll(string(src), "\r\n", "\n"))
+		meta, _, _ := core.SplitFrontMatter(string(src))
 		rel = filepath.ToSlash(rel)
 		url, err := pageURL(rel, meta["permalink"], clean)
 		if err != nil {
@@ -177,9 +175,7 @@ type Entry struct {
 	Text  string `json:"text"`
 }
 
-var (
-	h1Re = regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`)
-)
+var h1Re = regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`)
 
 const maxIndexText = 20000 // characters of text per page in the search index
 
@@ -385,33 +381,26 @@ type rendered struct {
 	clash bool // err is from Clash, not from rendering
 }
 
-// renderPages renders pages concurrently, at most GOMAXPROCS at a time. The
-// results keep the order of rels, so reports and errors are the same on every
+// renderPages renders pages concurrently (see inParallel). The results keep the order of rels, so reports and errors are the same on every
 // run. With publish, pages render as orna build writes them: a page published
 // over a file of the site fails (see Clash) and ::: pages leaves out drafts.
 func renderPages(root string, rels []string, routes Routes, publish bool) []rendered {
 	out := make([]rendered, len(rels))
-	sem := make(chan struct{}, runtime.GOMAXPROCS(0))
-	var wg sync.WaitGroup
-	for i, rel := range rels {
-		sem <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			r := rendered{rel: rel}
-			if publish {
-				r.err = Clash(root, rel, routes)
-				r.clash = r.err != nil
-			}
-			if r.err == nil {
-				r.res, r.err = renderPage(root, rel, routes, publish)
-			}
-			if r.err == nil {
-				r.entry = indexEntry(rel, routes[filepath.ToSlash(rel)], r.res)
-			}
-			out[i] = r
-		})
-	}
-	wg.Wait()
+	inParallel(len(rels), func(i int) {
+		rel := rels[i]
+		r := rendered{rel: rel}
+		if publish {
+			r.err = Clash(root, rel, routes)
+			r.clash = r.err != nil
+		}
+		if r.err == nil {
+			r.res, r.err = renderPage(root, rel, routes, publish)
+		}
+		if r.err == nil {
+			r.entry = indexEntry(rel, routes[filepath.ToSlash(rel)], r.res)
+		}
+		out[i] = r
+	})
 	return out
 }
 
@@ -482,7 +471,7 @@ func Build(src, out string, w io.Writer) error {
 	err = walk(src, out, func(rel string) error {
 		if IsPage(rel) {
 			pages = append(pages, rel)
-		} else if ext := strings.ToLower(filepath.Ext(rel)); !strings.HasPrefix(filepath.Base(rel), "_") || ext != ".orna" && ext != ".md" {
+		} else if !core.IsDocument(rel) { // a document that is not a page is a partial
 			copies = append(copies, rel)
 		}
 		return nil
@@ -529,16 +518,18 @@ func Build(src, out string, w io.Writer) error {
 	if err := syncManifest(src, out, written, drafts); err != nil {
 		return err
 	}
-	if err := inParallel(written, func(rel string) error {
+	writeErrs := make([]error, len(written))
+	inParallel(len(written), func(i int) {
+		rel := written[i]
 		data, ok := files[rel]
 		if !ok {
-			var err error
-			if data, err = os.ReadFile(filepath.Join(src, rel)); err != nil {
-				return err
-			}
+			data, writeErrs[i] = os.ReadFile(filepath.Join(src, rel))
 		}
-		return writeFile(filepath.Join(out, rel), data)
-	}); err != nil {
+		if writeErrs[i] == nil {
+			writeErrs[i] = writeFile(filepath.Join(out, rel), data)
+		}
+	})
+	if err := errors.Join(writeErrs...); err != nil {
 		return err
 	}
 	fmt.Fprintf(w, "built %d pages, copied %d files into %s", len(pages)-len(drafts), len(copies), out)
@@ -549,21 +540,19 @@ func Build(src, out string, w io.Writer) error {
 	return nil
 }
 
-// inParallel runs fn for every item, at most GOMAXPROCS at a time, and
-// returns the errors joined in the order of items.
-func inParallel(items []string, fn func(string) error) error {
-	errs := make([]error, len(items))
+// inParallel calls fn(0) to fn(n-1), at most GOMAXPROCS at a time, and waits
+// for them all. Each call keeps its result at its own index, so order is stable.
+func inParallel(n int, fn func(i int)) {
 	sem := make(chan struct{}, runtime.GOMAXPROCS(0))
 	var wg sync.WaitGroup
-	for i, item := range items {
+	for i := range n {
 		sem <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-sem }()
-			errs[i] = fn(item)
+			fn(i)
 		})
 	}
 	wg.Wait()
-	return errors.Join(errs...)
 }
 
 func writeFile(path string, data []byte) error {

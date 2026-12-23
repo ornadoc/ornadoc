@@ -2,7 +2,6 @@ package inlines
 
 import (
 	"fmt"
-	"html"
 
 	"github.com/ornadoc/ornadoc/core"
 )
@@ -17,22 +16,13 @@ func init() {
 			if err != nil {
 				return "", err
 			}
-			out, err := ctx.Markdown(":" + b.Body + ":")
+			out, ok, err := ctx.Emoji(b.Body)
 			if err != nil {
 				return "", err
 			}
-			out = trimP(out)
-			if out == ":"+html.EscapeString(b.Body)+":" {
+			if !ok {
 				return "", fmt.Errorf("unknown icon %q (use an emoji name, e.g. rocket, star, warning)", b.Body)
 			}
 			return `<i class="orna-icon"` + style + `>` + out + `</i>`, nil
 		}})
-}
-
-func trimP(s string) string {
-	const open, closeTag = "<p>", "</p>\n"
-	if len(s) >= len(open)+len(closeTag) && s[:len(open)] == open && s[len(s)-len(closeTag):] == closeTag {
-		return s[len(open) : len(s)-len(closeTag)]
-	}
-	return s
 }

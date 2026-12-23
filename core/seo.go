@@ -38,11 +38,9 @@ func seoHead(meta map[string]string, pagePath string) (head, lang, favicon strin
 		robots = "noindex"
 	}
 	favicon = meta["website.favicon"]
-	for k, v := range map[string]string{"seo.image": get("image"), "seo.url": get("url"), "website.favicon": favicon} {
-		if v != "" {
-			if err := SafeLink(v, false); err != nil {
-				return "", "", "", fmt.Errorf("front matter %s: %w", k, err)
-			}
+	for _, l := range [][2]string{{"seo.image", get("image")}, {"seo.url", get("url")}, {"website.favicon", favicon}} {
+		if err := SafeLink(l[1], false); err != nil {
+			return "", "", "", fmt.Errorf("front matter %s: %w", l[0], err)
 		}
 	}
 	var b strings.Builder

@@ -17,7 +17,7 @@ func SlideParts(body string, firstLine int) []SlidePart {
 	var parts []SlidePart
 	start, depth, inFence := 0, 0, ""
 	for i, l := range lines {
-		inFence = fence(l, inFence)
+		inFence = Fence(l, inFence)
 		if inFence != "" {
 			continue
 		}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"strings"
 
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
@@ -27,19 +28,10 @@ var syntaxes = map[byte][]InlineSyntax{}
 // RegisterInlineSyntax adds inline syntax starting with trigger (one of : { $).
 // Code spans are never parsed, so `$x$` inside backticks stays literal.
 func RegisterInlineSyntax(trigger byte, fn InlineSyntax) {
-	if !containsByte(inlineTriggers, trigger) {
+	if strings.IndexByte(inlineTriggers, trigger) < 0 {
 		panic(fmt.Sprintf("orna: unsupported inline trigger %q", trigger))
 	}
 	syntaxes[trigger] = append(syntaxes[trigger], fn)
-}
-
-func containsByte(s string, b byte) bool {
-	for i := range len(s) {
-		if s[i] == b {
-			return true
-		}
-	}
-	return false
 }
 
 var inlines = map[string]Directive{}
@@ -70,11 +62,11 @@ func inlineDirective(c *Context, line []byte) (string, int, error) {
 	if !ok {
 		return "", 0, nil // not ours: "Note:[x]" stays text
 	}
-	args, attrs, err := parseAttrs(string(m[3]))
+	args, attrs, err := ParseAttrs(string(m[3]))
 	if err != nil {
 		return "", len(m[0]), fmt.Errorf(":%s[%s]: %w", name, m[2], err)
 	}
-	c.use(":" + name)
+	c.Use(":" + name)
 	out, err := d.Render(c, &Block{Name: name, Args: args, Attrs: attrs, Body: string(m[2]), opts: d.Options})
 	if err != nil {
 		return "", len(m[0]), fmt.Errorf(":%s[%s]: %w", name, m[2], err)

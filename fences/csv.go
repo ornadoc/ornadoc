@@ -19,17 +19,6 @@ func init() {
 }
 
 func renderCSV(ctx *core.Context, b *core.Block) (string, error) {
-	sep := ','
-	switch d := b.Attrs["delimiter"]; d {
-	case "", ",":
-	case "tab", `\t`:
-		sep = '\t'
-	default:
-		if len([]rune(d)) != 1 {
-			return "", fmt.Errorf("delimiter must be one character or tab, got %q", d)
-		}
-		sep = []rune(d)[0]
-	}
 	body := b.Body
 	if src := b.Attrs["src"]; src != "" {
 		if strings.TrimSpace(body) != "" {
@@ -41,11 +30,26 @@ func renderCSV(ctx *core.Context, b *core.Block) (string, error) {
 		}
 		body = string(data)
 	}
-	rows, err := parseDelimited(body, sep)
+	rows, err := ParseCSV(body, b.Attrs["delimiter"])
 	if err != nil {
 		return "", err
 	}
 	return renderTable(ctx, b, rows)
+}
+
+// ParseCSV parses the rows of a csv fence; delimiter is its option of that name.
+func ParseCSV(body, delimiter string) ([][]string, error) {
+	switch delimiter {
+	case "", ",":
+		return parseDelimited(body, ',')
+	case "tab", `\t`:
+		return parseDelimited(body, '\t')
+	}
+	sep := []rune(delimiter)
+	if len(sep) != 1 {
+		return nil, fmt.Errorf("delimiter must be one character or tab, got %q", delimiter)
+	}
+	return parseDelimited(body, sep[0])
 }
 
 // parseDelimited parses CSV/TSV text; ragged rows and stray quotes are allowed.

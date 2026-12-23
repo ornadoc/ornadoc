@@ -119,8 +119,6 @@ type Context struct {
 // Keys: "::name" for blocks, "“lang" for fences, ":name" for inlines.
 func (c *Context) Use(key string) { c.used[key] = true }
 
-func (c *Context) use(key string) { c.Use(key) }
-
 // Dir is the document's folder ("" for stdin without a base folder).
 func (c *Context) Dir() string { return c.opts.Dir }
 
@@ -158,6 +156,14 @@ func (c *Context) Inline(src string) (string, error) {
 		}
 	}
 	return html.EscapeString(src), nil
+}
+
+// Emoji renders an emoji by its shortcode name (rocket); ok is false if there
+// is none with that name.
+func (c *Context) Emoji(name string) (out string, ok bool, err error) {
+	code := ":" + name + ":"
+	out, err = c.Inline(code)
+	return out, err == nil && out != html.EscapeString(code), err
 }
 
 // ReadFile reads a file referenced by the document (src:data.xlsx,
@@ -223,7 +229,7 @@ func (c *Context) Include(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, body, line := SplitFrontMatter(strings.ReplaceAll(string(data), "\r\n", "\n"))
+	_, body, line := SplitFrontMatter(string(data))
 	if body, err = applyTemplate(body, c.meta, line, c.work); err != nil {
 		return "", fmt.Errorf("in %s: %w", name, err)
 	}

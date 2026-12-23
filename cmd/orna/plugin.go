@@ -21,6 +21,15 @@ func loadPlugins() error {
 	return plugins.Load(dir)
 }
 
+// tryPlugins loads the plugins once, right after installing name, so a clash with
+// a built-in or another plugin shows up now, not at the next build.
+func tryPlugins(name string) error {
+	if err := loadPlugins(); err != nil {
+		return fmt.Errorf("%w (run: orna plugin remove %s)", err, name)
+	}
+	return nil
+}
+
 // afterBuild runs the plugins' after-build commands on a built website.
 func afterBuild(site, out string) error {
 	dir, err := plugins.Dir()
@@ -30,7 +39,7 @@ func afterBuild(site, out string) error {
 	return plugins.AfterBuild(dir, site, out, os.Stderr)
 }
 
-// pluginCmd runs `orna plugin list|add|remove`.
+// pluginCmd runs `orna plugin list|add|update|remove`.
 func pluginCmd(args []string, out io.Writer) error {
 	dir, err := plugins.Dir()
 	if err != nil {
@@ -61,21 +70,14 @@ func pluginCmd(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "installed %s in %s\n", p.Name, p.Dir)
-		// Load it once now, so a clash with a built-in or another plugin shows up here, not at the next build.
-		if err := loadPlugins(); err != nil {
-			return fmt.Errorf("%w (run: orna plugin remove %s)", err, p.Name)
-		}
-		return nil
+		return tryPlugins(p.Name)
 	case len(args) == 2 && args[0] == "update":
 		old, p, err := plugins.Update(args[1], dir)
 		if err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "updated %s %s -> %s\n", p.Name, cmp.Or(old.Version, "?"), cmp.Or(p.Version, "?"))
-		if err := loadPlugins(); err != nil {
-			return fmt.Errorf("%w (run: orna plugin remove %s)", err, p.Name)
-		}
-		return nil
+		return tryPlugins(p.Name)
 	case len(args) == 2 && args[0] == "remove":
 		if err := plugins.Remove(args[1], dir); err != nil {
 			return err
@@ -107,6 +109,5 @@ func summary(p *plugins.Plugin) string {
 }
 
 func keys[V any](m map[string]V) []string {
-	out := slices.Sorted(maps.Keys(m))
-	return out
+	return slices.Sorted(maps.Keys(m))
 }

@@ -3,6 +3,7 @@ package props
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ornadoc/ornadoc/core"
@@ -26,14 +27,12 @@ func init() {
 		if v == "none" {
 			return "animation:none", nil
 		}
-		for _, e := range effects {
-			if v == e {
-				ease := "ease-out"
-				if v == "draw" || v == "spin" {
-					ease = "linear" // charts reveal one point per equal slice of time; spins turn evenly
-				}
-				return "animation:orna-" + v + " var(--orna-dur,.8s) " + ease + " var(--orna-delay,0s) var(--orna-repeat,1) both", nil
+		if slices.Contains(effects, v) {
+			ease := "ease-out"
+			if v == "draw" || v == "spin" {
+				ease = "linear" // charts reveal one point per equal slice of time; spins turn evenly
 			}
+			return "animation:orna-" + v + " var(--orna-dur,.8s) " + ease + " var(--orna-delay,0s) var(--orna-repeat,1) both", nil
 		}
 		return "", fmt.Errorf("unknown effect %q (%s or none)", v, strings.Join(effects, ", "))
 	})

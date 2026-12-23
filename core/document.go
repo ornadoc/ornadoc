@@ -5,7 +5,6 @@
 package core
 
 import (
-	"bytes"
 	"maps"
 	"os"
 	"path/filepath"
@@ -83,6 +82,12 @@ func newContext(o Options, meta map[string]string) *Context {
 	return c
 }
 
+// IsDocument reports whether a file name is an Ornadoc document's: .orna or .md.
+func IsDocument(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	return ext == ".orna" || ext == ".md"
+}
+
 // RenderBody renders Ornadoc source (without front matter) to an HTML fragment.
 func RenderBody(src string) (string, error) {
 	c := newContext(Options{}, map[string]string{})
@@ -125,9 +130,6 @@ func Prepare(src []byte, o Options) (meta map[string]string, body string, line i
 
 // prepare is Prepare spending from w, the page's template budget.
 func prepare(src []byte, o Options, w *work) (meta map[string]string, body string, line int, err error) {
-	if bytes.Contains(src, []byte("\r\n")) {
-		src = bytes.ReplaceAll(src, []byte("\r\n"), []byte("\n"))
-	}
 	meta, body, line = SplitFrontMatter(string(src))
 	if meta, err = withConfig(meta, o); err != nil {
 		return nil, "", 0, err
@@ -197,10 +199,11 @@ const bom = "\ufeff"
 // returns the values, the body and the body's first line number. Keys are
 // lowercased, except CSS variables (--name), which are case-sensitive.
 // A key with no value starts a group: the indented lines under it become
-// group.key (`seo:` then `  description: x` is seo.description).
+// group.key (`seo:` then `  description: x` is seo.description). Windows line
+// ends become \n, in the body too.
 func SplitFrontMatter(src string) (map[string]string, string, int) {
 	meta := map[string]string{}
-	src = strings.TrimPrefix(src, bom)
+	src = strings.TrimPrefix(strings.ReplaceAll(src, "\r\n", "\n"), bom)
 	if !strings.HasPrefix(src, "---\n") {
 		return meta, src, 1
 	}

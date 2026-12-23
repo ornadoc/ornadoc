@@ -1,10 +1,10 @@
 package blocks
 
 import (
-	"github.com/ornadoc/ornadoc/core"
-
 	"fmt"
 	"strconv"
+
+	"github.com/ornadoc/ornadoc/core"
 )
 
 // ::: grid 3   (alias: columns) - each child block becomes a column

@@ -2,7 +2,7 @@ package pptx
 
 import (
 	"bytes"
-	"encoding/csv"
+	"cmp"
 	"image"
 	_ "image/gif" // image sizes for pictures
 	_ "image/jpeg"
@@ -17,6 +17,7 @@ import (
 	"github.com/yuin/goldmark/text"
 
 	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/fences"
 )
 
 // A slide is a title plus a column of items: text, tables and pictures.
@@ -63,11 +64,8 @@ var (
 
 	openRe   = regexp.MustCompile(`^\s*:{3,}\s*([A-Za-z][\w-]*)(.*)$`)
 	closeRe  = regexp.MustCompile(`^\s*:{3,}\s*$`)
-	fenceRe  = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*([\\w-]*)[^`]*$")
-	titleRe  = regexp.MustCompile(`\btitle:(?:"([^"]*)"|(\S+))`)
-	srcRe    = regexp.MustCompile(`\bsrc:(?:"([^"]*)"|(\S+))`)
+	fenceRe  = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*([\\w-]*)([^`]*)$")
 	inlineRe = regexp.MustCompile(`:([a-z]+)\[([^\]\n]*)\](\{[^}\n]*\})?`)
-	varRe    = regexp.MustCompile(`\{\{\s*([A-Za-z][\w-]*)\s*\}\}`)
 )
 
 // builder turns one slide's Ornadoc source into a slide.
@@ -100,14 +98,18 @@ func (b *builder) source(src string, center bool) error {
 		if f := fenceRe.FindStringSubmatch(l); f != nil {
 			end := closingFence(lines, i, f[1])
 			lang := strings.ToLower(f[2])
+			_, attrs, err := core.ParseAttrs(f[3])
+			if err != nil {
+				return err
+			}
 			body := strings.Join(lines[i+1:end], "\n")
 			switch lang {
 			case "csv":
 				flush()
-				b.csvTable(body, l)
+				b.csvTable(body, attrs)
 			case "excel", "openapi":
 				flush()
-				b.add(item{paras: []para{{runs: []run{{text: "[" + lang + ": see the HTML or PDF version]", italic: true}}}}})
+				b.note("["+lang+": see the HTML or PDF version]", false)
 			case "mermaid", "math", "chart":
 				flush()
 				b.code(body)
@@ -126,22 +128,26 @@ func (b *builder) source(src string, center bool) error {
 		}
 		flush()
 		name := m[1]
+		_, attrs, err := core.ParseAttrs(m[2])
+		if err != nil {
+			return err
+		}
 		if core.IsVoid(name) {
 			// shortcut: includes are not followed in PowerPoint export; inline the file if users need it
 			if name == "figure" {
-				b.figure(m[2])
+				b.figure(attrs)
 			}
 			continue
 		}
 		end := closingBlock(lines, i+1)
 		body := strings.Join(lines[i+1:end], "\n")
 		i = end
-		if t := titleRe.FindStringSubmatch(m[2]); t != nil {
-			b.add(item{paras: []para{{runs: []run{{text: b.inline(t[1] + t[2]), bold: true}}, center: center}}})
+		if t := attrs["title"]; t != "" {
+			b.add(item{paras: []para{{runs: []run{{text: b.inline(t), bold: true}}, center: center}}})
 		}
 		switch name {
 		case "chart":
-			b.chart(body, m[2])
+			b.chart(body, attrs)
 		case "center", "cover":
 			if err := b.source(body, true); err != nil {
 				return err
@@ -158,7 +164,7 @@ func (b *builder) source(src string, center bool) error {
 
 func closingFence(lines []string, i int, marker string) int {
 	for j := i + 1; j < len(lines); j++ {
-		if t := strings.TrimSpace(lines[j]); strings.HasPrefix(t, marker[:3]) && strings.Trim(t, marker[:1]) == "" && len(t) >= len(marker) {
+		if core.Fence(lines[j], marker) == "" {
 			return j
 		}
 	}
@@ -168,15 +174,7 @@ func closingFence(lines []string, i int, marker string) int {
 func closingBlock(lines []string, start int) int {
 	depth, inFence := 1, ""
 	for j := start; j < len(lines); j++ {
-		if f := fenceRe.FindStringSubmatch(lines[j]); f != nil {
-			if inFence == "" {
-				inFence = f[1]
-			} else if strings.HasPrefix(f[1], inFence[:1]) && len(f[1]) >= len(inFence) {
-				inFence = ""
-			}
-			continue
-		}
-		if inFence != "" {
+		if inFence = core.Fence(lines[j], inFence); inFence != "" {
 			continue
 		}
 		if m := openRe.FindStringSubmatch(lines[j]); m != nil && !core.IsVoid(m[1]) {
@@ -199,13 +197,7 @@ func (b *builder) inline(s string) string {
 		}
 		return p[2]
 	})
-	return varRe.ReplaceAllStringFunc(s, func(m string) string {
-		name := varRe.FindStringSubmatch(m)[1]
-		if v, ok := core.Var(b.meta, name); ok {
-			return v
-		}
-		return m
-	})
+	return core.ExpandVars(s, b.meta)
 }
 
 func (b *builder) add(it item) {
@@ -213,26 +205,29 @@ func (b *builder) add(it item) {
 	b.s.hasContent = true
 }
 
+// note adds a line of italic text.
+func (b *builder) note(text string, center bool) {
+	b.add(item{paras: []para{{runs: []run{{text: text, italic: true}}, center: center}}})
+}
+
 func (b *builder) code(body string) {
 	var ps []para
-	for _, l := range strings.Split(strings.TrimRight(body, "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimRight(body, "\n"), "\n") {
 		ps = append(ps, para{runs: []run{{text: l, mono: true}}, mono: true})
 	}
 	b.add(item{paras: ps})
 }
 
-func (b *builder) csvTable(body, opener string) {
-	if s := srcRe.FindStringSubmatch(opener); s != nil {
-		data, err := core.ReadDocFile(b.o, s[1]+s[2])
+func (b *builder) csvTable(body string, attrs map[string]string) {
+	if src := attrs["src"]; src != "" {
+		data, err := core.ReadDocFile(b.o, src)
 		if err != nil {
-			b.add(item{paras: []para{{runs: []run{{text: "[table: " + err.Error() + "]", italic: true}}}}})
+			b.note("[table: "+err.Error()+"]", false)
 			return
 		}
 		body = string(data)
 	}
-	r := csv.NewReader(strings.NewReader(strings.TrimPrefix(body, "\ufeff")))
-	r.FieldsPerRecord = -1
-	rows, err := r.ReadAll()
+	rows, err := fences.ParseCSV(body, attrs["delimiter"])
 	if err != nil || len(rows) == 0 {
 		b.code(body)
 		return
@@ -241,14 +236,14 @@ func (b *builder) csvTable(body, opener string) {
 }
 
 // chart data (`labels: a, b` + `Series: 1, 2`, or `Label: value`) becomes a table.
-func (b *builder) chart(body, opener string) {
-	if s := srcRe.FindStringSubmatch(opener); s != nil {
-		b.csvTable("", opener)
+func (b *builder) chart(body string, attrs map[string]string) {
+	if attrs["src"] != "" {
+		b.csvTable("", attrs)
 		return
 	}
 	var labels []string
 	var rows [][]string
-	for _, l := range strings.Split(body, "\n") {
+	for l := range strings.SplitSeq(body, "\n") {
 		k, v, ok := strings.Cut(l, ":")
 		if !ok || strings.TrimSpace(k) == "" {
 			continue
@@ -468,37 +463,24 @@ func (b *builder) inlineOutsideCode(src string) string {
 	lines := strings.Split(src, "\n")
 	inFence := ""
 	for i, l := range lines {
-		if f := fenceRe.FindStringSubmatch(l); f != nil {
-			if inFence == "" {
-				inFence = f[1]
-			} else if strings.HasPrefix(f[1], inFence[:1]) && len(f[1]) >= len(inFence) {
-				inFence = ""
-			}
-			continue
-		}
-		if inFence == "" {
+		if inFence = core.Fence(l, inFence); inFence == "" {
 			lines[i] = b.inline(l)
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-var captionRe = regexp.MustCompile(`\bcaption:(?:"([^"]*)"|(\S+))`)
-
 // figure: ::: figure src:chart.png caption:"..." becomes a picture and its caption.
-func (b *builder) figure(attrs string) {
-	s := srcRe.FindStringSubmatch(attrs)
-	if s == nil {
+func (b *builder) figure(attrs map[string]string) {
+	src, caption := attrs["src"], b.inline(attrs["caption"])
+	if src == "" {
 		return
 	}
-	c := captionRe.FindStringSubmatch(attrs)
-	if p := b.localPicture(s[1] + s[2]); p != nil {
-		if c != nil {
-			p.alt = c[1] + c[2]
-		}
+	if p := b.localPicture(src); p != nil {
+		p.alt = cmp.Or(b.inline(attrs["alt"]), caption)
 		b.add(item{pic: p})
 	}
-	if c != nil {
-		b.add(item{paras: []para{{runs: []run{{text: b.inline(c[1] + c[2]), italic: true}}, center: true}}})
+	if caption != "" {
+		b.note(caption, true)
 	}
 }

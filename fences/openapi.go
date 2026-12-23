@@ -108,7 +108,7 @@ func (d *apiDoc) operations() error {
 	groups := map[string][]apiOp{}
 	var order []string
 	for _, t := range d.spec.list("tags") {
-		if o, ok := t.(*omap); ok {
+		if o, ok := t.(*omap); ok && !slices.Contains(order, o.str("name")) {
 			order = append(order, o.str("name"))
 		}
 	}
@@ -169,14 +169,9 @@ func (d *apiDoc) operation(o apiOp) error {
 	if err := d.md(o.op.str("description")); err != nil {
 		return err
 	}
-	params := append(append([]any{}, o.shared...), o.op.list("parameters")...)
 	var rows [][]string
 	var body *omap
-	for _, p := range params {
-		pm := d.deref(p)
-		if pm == nil {
-			continue
-		}
+	for _, pm := range d.params(o) {
 		if pm.str("in") == "body" { // Swagger 2 body parameter
 			body = pm.obj("schema")
 			continue
@@ -229,6 +224,26 @@ func (d *apiDoc) operation(o apiOp) error {
 	}
 	d.out.WriteString(`</div>`)
 	return nil
+}
+
+// params lists an operation's parameters: the path's, except those it overrides
+// (same name and place), then its own.
+func (d *apiDoc) params(o apiOp) []*omap {
+	var own, out []*omap
+	for _, p := range o.op.list("parameters") {
+		if pm := d.deref(p); pm != nil {
+			own = append(own, pm)
+		}
+	}
+	for _, p := range o.shared {
+		pm := d.deref(p)
+		if pm != nil && !slices.ContainsFunc(own, func(q *omap) bool {
+			return q.str("name") == pm.str("name") && q.str("in") == pm.str("in")
+		}) {
+			out = append(out, pm)
+		}
+	}
+	return append(out, own...)
 }
 
 func (m *omap) keysOrNil() []string {
@@ -370,7 +385,7 @@ func (d *apiDoc) deref(v any) *omap {
 			return o
 		}
 		cur := d.spec
-		for _, part := range strings.Split(ref[2:], "/") {
+		for part := range strings.SplitSeq(ref[2:], "/") {
 			cur = cur.obj(strings.NewReplacer("~1", "/", "~0", "~").Replace(part))
 		}
 		o = cur

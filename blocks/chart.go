@@ -72,13 +72,13 @@ func parseChart(body string, scatter bool) (chartData, error) {
 		}
 		k = strings.TrimSpace(k)
 		if strings.EqualFold(k, "labels") {
-			for _, l := range strings.Split(v, ",") {
+			for l := range strings.SplitSeq(v, ",") {
 				d.labels = append(d.labels, strings.TrimSpace(l))
 			}
 			continue
 		}
 		s := series{name: k}
-		for _, f := range strings.Split(v, ",") {
+		for f := range strings.SplitSeq(v, ",") {
 			if scatter {
 				xy := strings.Fields(f)
 				if len(xy) != 2 {

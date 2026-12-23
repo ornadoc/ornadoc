@@ -6,7 +6,7 @@ import (
 )
 
 func TestParseAttrs(t *testing.T) {
-	args, attrs, err := parseAttrs(` warning title="Hello world" bg: '#fff' size:12px; "quoted arg"`)
+	args, attrs, err := ParseAttrs(` warning title="Hello world" bg: '#fff' size:12px; "quoted arg"`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -16,7 +16,7 @@ func TestParseAttrs(t *testing.T) {
 }
 
 func TestParseAttrsSemicolon(t *testing.T) {
-	_, attrs, err := parseAttrs(`delimiter:; color: #000; title:"a b";`)
+	_, attrs, err := ParseAttrs(`delimiter:; color: #000; title:"a b";`)
 	if err != nil || attrs["delimiter"] != ";" || attrs["color"] != "#000" || attrs["title"] != "a b" {
 		t.Fatalf("attrs=%v err=%v", attrs, err)
 	}
