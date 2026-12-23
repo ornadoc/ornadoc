@@ -56,7 +56,7 @@ Download the binary for your system from the [releases page](https://github.com/
 go install github.com/ornadoc/ornadoc/cmd/orna@latest
 ```
 
-Check it with `orna version`. PDF export uses Chrome, Chromium or Edge. Ornadoc looks for them on `PATH` and in their usual install folders on macOS and Windows, or you can set `ORNA_CHROME=/path/to/chrome`. If `chrome-headless-shell` is on `PATH`, it is used first, because it starts faster ([how to install it](https://ornadoc.com/docs/faq/#slow-pdf)).
+Check it with `orna version`. PDF export uses Chrome, Chromium or Edge. Ornadoc looks for them on `PATH` and in their usual install folders on macOS and Windows, or you can set `ORNA_CHROME=/path/to/chrome`. No browser, or want faster PDFs? `orna install-chrome` downloads `chrome-headless-shell`, a small Chrome from Google that starts about three times faster (over 100 MB).
 
 ## Usage
 

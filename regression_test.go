@@ -80,8 +80,8 @@ func TestFindChromePrefersHeadlessShell(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	ownConfigDir(t)
 	t.Setenv("PATH", dir)
-	t.Setenv("ORNA_CHROME", "")
 	if got, err := findChrome(); err != nil || got != filepath.Join(dir, "chrome-headless-shell") {
 		t.Errorf("findChrome() = %q, %v", got, err)
 	}

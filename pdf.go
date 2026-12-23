@@ -28,12 +28,18 @@ var chromePaths = []string{
 	`${ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe`,
 }
 
-// findChrome returns a headless-capable browser: $ORNA_CHROME, else the first
-// found on PATH or in chromePaths. chrome-headless-shell comes first: it
+// findChrome returns a headless-capable browser: $ORNA_CHROME, else the
+// one InstallChrome downloaded, else the first found on PATH or in
+// chromePaths. chrome-headless-shell comes first: it
 // starts about three times faster than full Chrome.
 func findChrome() (string, error) {
 	if p := os.Getenv("ORNA_CHROME"); p != "" {
 		return p, nil
+	}
+	if dir, err := chromeDir(); err == nil {
+		if _, err := os.Stat(chromeBin(dir)); err == nil {
+			return chromeBin(dir), nil
+		}
 	}
 	for _, name := range []string{"chrome-headless-shell", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"} {
 		if p, err := exec.LookPath(name); err == nil {
@@ -45,7 +51,7 @@ func findChrome() (string, error) {
 			return os.ExpandEnv(p), nil
 		}
 	}
-	return "", fmt.Errorf("PDF export needs Chrome, Chromium or Edge (set ORNA_CHROME to its path)")
+	return "", fmt.Errorf("PDF export needs Chrome, Chromium or Edge: run `orna install-chrome`, or set ORNA_CHROME to its path")
 }
 
 // HTMLToPDF prints an HTML page to pdfPath with headless Chrome. Relative

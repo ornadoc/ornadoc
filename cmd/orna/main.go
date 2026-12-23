@@ -39,6 +39,8 @@ Usage:
   orna plugin update <name|folder|git-url>        reinstall a plugin from where it came from,
                                                   or from a new folder or git URL
   orna plugin remove <name>                       uninstall a plugin
+  orna install-chrome                             download a small Chrome for PDF export (over 100 MB),
+                                                  or update it
   orna version                                    print the version
 
   -root dir     for a single page of a site: where "/" paths such as
@@ -92,6 +94,14 @@ func run(cmd string, args []string) error {
 		if len(args) == 0 {
 			fmt.Print(usage)
 			return nil
+		}
+	case "install-chrome":
+		if len(args) == 0 {
+			bin, err := ornadoc.InstallChrome(os.Stderr)
+			if err == nil {
+				fmt.Println("installed", bin)
+			}
+			return err
 		}
 	case "config":
 		return configCmd(args)
