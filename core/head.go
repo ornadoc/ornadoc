@@ -33,5 +33,5 @@ func hookHead(o Options) (string, error) {
 		}
 		b.WriteString(s)
 	}
-	return rewriteLinks(b.String(), o, func(string) {}), nil
+	return rewriteLinks(b.String(), o, func(string, string) {}), nil
 }

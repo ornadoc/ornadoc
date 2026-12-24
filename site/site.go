@@ -428,22 +428,49 @@ func Check(root string, w io.Writer) (int, error) {
 		return 0, err
 	}
 	failed := 0
-	for _, r := range renderPages(root, rels, routes, true) {
+	results := renderPages(root, rels, routes, true)
+	drafts := draftPages(results)
+	for _, r := range results {
 		if r.err != nil {
 			failed++
 			fmt.Fprintf(w, "FAIL %s: %v\n", filepath.Join(root, r.rel), r.err)
 			continue
 		}
 		fmt.Fprintf(w, "ok   %s\n", filepath.Join(root, r.rel))
-		warnMissing(w, filepath.Join(root, r.rel), r.res)
+		warnMissing(w, filepath.Join(root, r.rel), r.res, drafts)
 	}
 	return failed, nil
 }
 
-// warnMissing reports a page's links to pages that do not exist.
-func warnMissing(w io.Writer, name string, res *core.Result) {
+// draftPages is the source paths of the draft: true pages.
+func draftPages(results []rendered) map[string]bool {
+	drafts := map[string]bool{}
+	for _, r := range results {
+		if r.err == nil && r.res.Meta["draft"] == "true" {
+			drafts[filepath.ToSlash(r.rel)] = true
+		}
+	}
+	return drafts
+}
+
+// warnMissing reports a page's links to pages that do not exist or, unless it
+// is a draft itself, are drafts, and its missing images.
+func warnMissing(w io.Writer, name string, res *core.Result, drafts map[string]bool) {
 	for _, link := range res.Missing {
 		fmt.Fprintf(w, "warn %s: link to %s, which is not a page of the site\n", name, link)
+	}
+	for _, page := range res.Linked {
+		if drafts[page] && res.Meta["draft"] != "true" {
+			fmt.Fprintf(w, "warn %s: link to /%s, which is a draft\n", name, page)
+		}
+	}
+	WarnFiles(w, name, res)
+}
+
+// WarnFiles reports a page's images that do not exist or that it may not use.
+func WarnFiles(w io.Writer, name string, res *core.Result) {
+	for _, f := range res.MissingFiles {
+		fmt.Fprintf(w, "warn %s: image %s was not found, or is outside the folder\n", name, f)
 	}
 }
 
@@ -483,7 +510,9 @@ func Build(src, out string, w io.Writer) error {
 	entries := make([]Entry, 0, len(pages))
 	var errs []error
 	var drafts []string // where drafts would be: an earlier build may have published them
-	for _, r := range renderPages(src, pages, routes, true) {
+	results := renderPages(src, pages, routes, true)
+	isDraft := draftPages(results)
+	for _, r := range results {
 		switch {
 		case r.clash:
 			errs = append(errs, r.err)
@@ -492,7 +521,7 @@ func Build(src, out string, w io.Writer) error {
 		case r.res.Meta["draft"] == "true": // rendered all the same, so a broken draft still fails the build
 			drafts = append(drafts, filepath.FromSlash(File(routes[filepath.ToSlash(r.rel)])))
 		default:
-			warnMissing(w, r.rel, r.res)
+			warnMissing(w, r.rel, r.res, isDraft)
 			url := routes[filepath.ToSlash(r.rel)]
 			files[filepath.FromSlash(File(url))] = r.res.HTML
 			for name, js := range r.res.Scripts {

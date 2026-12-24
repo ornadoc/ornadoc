@@ -365,3 +365,30 @@ func TestDrafts(t *testing.T) {
 		t.Errorf("draft: yes should fail, got %v", err)
 	}
 }
+
+func TestWarnings(t *testing.T) {
+	t.Setenv("ORNA_CONFIG", "")
+	src := t.TempDir()
+	write(t, src, "index.orna", "[Next](/next.orna) [Live](/live.orna) ![x](gone.png)\n")
+	write(t, src, "live.orna", "# Live\n")
+	write(t, src, "next.orna", "---\ndraft: true\n---\n[Other](/other.orna)\n")
+	write(t, src, "other.orna", "---\ndraft: true\n---\n")
+	var log strings.Builder
+	if n, err := Check(src, &log); n != 0 || err != nil {
+		t.Fatalf("warnings must not fail the check: %d %v", n, err)
+	}
+	var built strings.Builder
+	if err := Build(src, t.TempDir(), &built); err != nil {
+		t.Fatal(err)
+	}
+	for name, out := range map[string]string{"check": log.String(), "build": built.String()} {
+		for _, want := range []string{"link to /next.orna, which is a draft", "image gone.png"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: missing %q in\n%s", name, want, out)
+			}
+		}
+		if n := strings.Count(out, "warn "); n != 2 {
+			t.Errorf("%s: %d warnings, want 2:\n%s", name, n, out)
+		}
+	}
+}

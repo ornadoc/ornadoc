@@ -42,6 +42,19 @@ var pdfKeys = map[string]string{
 	"footer": "footer", "footer-left": "footer-left", "footer-right": "footer-right",
 }
 
+// seoKeys are the seo: keys, about one page.
+var seoKeys = map[string]string{
+	"description": "summary in search results", "keywords": "keywords", "author": "who wrote it", "image": "link preview picture",
+	"url": "the page's address", "lang": "language code", "robots": "such as noindex",
+}
+
+// websiteKeys are the website: keys, defaults for every page. url is for plugins such as sitemap.
+var websiteKeys = map[string]string{
+	"name": "the site's name", "favicon": "tab icon", "description": "seo: default", "keywords": "seo: default",
+	"author": "seo: default", "image": "seo: default", "lang": "seo: default", "robots": "seo: default",
+	"url": "the site's address", "noindex": "pages to keep out of search results", "clean-urls": "/about/ for /about.html",
+}
+
 func normalize(meta map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(meta))
 	keys := slices.Sorted(maps.Keys(meta)) // the same error first on every run
@@ -66,10 +79,16 @@ func normalize(meta map[string]string) (map[string]string, error) {
 				return nil, fmt.Errorf("front matter card: unknown key %s (%s)", key, keyList(cardKeys))
 			}
 			out[k] = v
-		case grouped && groups[group]: // vars., seo., website.
+		case grouped && group == "seo" && seoKeys[key] == "":
+			return nil, fmt.Errorf("front matter seo: unknown key %s (%s)", key, keyList(seoKeys))
+		case grouped && group == "website" && websiteKeys[key] == "":
+			return nil, fmt.Errorf("front matter website: unknown key %s (%s)", key, keyList(websiteKeys))
+		case grouped && groups[group]: // vars., seo., website., plugins.
 			out[k] = v
 		case k == "draft" && v != "true" && v != "false":
 			return nil, fmt.Errorf("front matter draft: must be true or false, got %q", v)
+		case k == "layout" && v != "" && v != "slides":
+			return nil, fmt.Errorf("front matter layout: must be slides, got %q", v)
 		case rootKeys[k]:
 			out[k] = v
 		case groups[k] && v == "": // a group's own line

@@ -42,7 +42,7 @@ See [`examples/demo.orna`](examples/demo.orna) and its output, [as a web page](h
 
 - **Markdown first** - any `.md` file is a valid Ornadoc file (GFM tables, task lists and strikethrough included).
 - **One new rule to learn** - blocks open with `::: name` and close with `:::`, and they nest. Styling uses CSS names: `background-color:#eef color:#000`.
-- **Documents cannot inject HTML, CSS or JS** - raw HTML is escaped and style values are validated, so untrusted documents are safe to render. Pages only carry the scripts of Ornadoc and of plugins you installed, and only for the blocks they use, such as sortable tables and math.
+- **Documents cannot inject HTML, CSS or JS** - raw HTML is removed and style values are validated, so untrusted documents are safe to render. Pages only carry the scripts of Ornadoc and of plugins you installed, and only for the blocks they use, such as sortable tables and math.
 - **Charts without JavaScript** - charts render as inline SVG, so they work offline and in PDFs.
 - **Animation** - `animate:fade|pop|bounce|pulse|draw` and more on any block, with `animate-duration`, `animate-delay` and `animate-repeat`. A line chart draws point by point; slides replay their animations, PDFs show the final state ([docs](https://ornadoc.com/docs/animation/), [example](examples/animations.orna)).
 - **Plugins** - add your own blocks and themes to the `orna` CLI with a `plugin.yaml`, no Go needed ([how to write one](https://ornadoc.com/dev/plugins/)).

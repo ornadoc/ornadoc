@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -21,7 +22,23 @@ func loadPlugins() error {
 	return plugins.Load(dir)
 }
 
-// tryPlugins loads the plugins once, right after installing name, so a clash with
+// addPlugin installs the plugin at src, and removes it again if it cannot be
+// used, such as when it clashes with a built-in: it would make every later command fail.
+func addPlugin(src, dir string) (*plugins.Plugin, error) {
+	if err := plugins.Load(dir); err != nil {
+		return nil, err
+	}
+	p, err := plugins.Add(src, dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Register(); err != nil {
+		return nil, errors.Join(fmt.Errorf("%w (not installed)", err), plugins.Remove(p.Name, dir))
+	}
+	return p, nil
+}
+
+// tryPlugins loads the plugins once, right after updating name, so a clash with
 // a built-in or another plugin shows up now, not at the next build.
 func tryPlugins(name string) error {
 	if err := loadPlugins(); err != nil {
@@ -65,12 +82,12 @@ func pluginCmd(args []string, out io.Writer) error {
 		}
 		return nil
 	case len(args) == 2 && args[0] == "add":
-		p, err := plugins.Add(args[1], dir)
+		p, err := addPlugin(args[1], dir)
 		if err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "installed %s in %s\n", p.Name, p.Dir)
-		return tryPlugins(p.Name)
+		return nil
 	case len(args) == 2 && args[0] == "update":
 		old, p, err := plugins.Update(args[1], dir)
 		if err != nil {

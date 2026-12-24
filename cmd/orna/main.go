@@ -245,10 +245,19 @@ func isDir(p string) bool {
 	return err == nil && st.IsDir()
 }
 
-// renderInput renders a file (it may reference files in its folder), or
+// renderInput is the HTML of renderDoc.
+func renderInput(in, base, root string) ([]byte, error) {
+	r, err := renderDoc(in, base, root)
+	if err != nil {
+		return nil, err
+	}
+	return r.HTML, nil
+}
+
+// renderDoc renders a file (it may reference files in its folder), or
 // stdin for "-" (file references resolve from base, if given). Paths that
 // start with "/" resolve from root, which defaults to the document's folder.
-func renderInput(in, base, root string) ([]byte, error) {
+func renderDoc(in, base, root string) (*ornadoc.Result, error) {
 	src, base, err := readInput(in, base)
 	if err != nil {
 		return nil, err
@@ -257,11 +266,7 @@ func renderInput(in, base, root string) ([]byte, error) {
 	if in != "-" {
 		page = filepath.Base(in) // gives the page id; stdin has none
 	}
-	r, err := ornadoc.RenderWith(src, ornadoc.Options{Dir: base, Root: root, Page: page})
-	if err != nil {
-		return nil, err
-	}
-	return r.HTML, nil
+	return ornadoc.RenderWith(src, ornadoc.Options{Dir: base, Root: root, Page: page})
 }
 
 // readInput reads a file, or stdin for "-"; dir is where its file references resolve.
@@ -280,7 +285,13 @@ func buildPPTX(in, out, baseDir, root string) error {
 	if err != nil {
 		return err
 	}
-	data, err := pptx.Build(src, ornadoc.Options{Dir: dir, Root: root})
+	opts := ornadoc.Options{Dir: dir, Root: root}
+	r, err := ornadoc.RenderWith(src, opts) // the export skips what it cannot show: report mistakes as check does
+	if err != nil {
+		return fmt.Errorf("%s: %w", in, err)
+	}
+	site.WarnFiles(os.Stderr, in, r)
+	data, err := pptx.Build(src, opts)
 	if err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
@@ -295,10 +306,12 @@ func build(in, out, baseDir, root string) error {
 	if strings.EqualFold(filepath.Ext(out), ".pptx") {
 		return buildPPTX(in, out, baseDir, root)
 	}
-	page, err := renderInput(in, baseDir, root)
+	r, err := renderDoc(in, baseDir, root)
 	if err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
+	site.WarnFiles(os.Stderr, in, r)
+	page := r.HTML
 	if in == "-" && out == "" {
 		_, err = os.Stdout.Write(page)
 		return err

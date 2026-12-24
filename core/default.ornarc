@@ -3,7 +3,7 @@
 # Every document in this folder and the folders below it uses these values.
 # A document's own front matter wins, key by key. Every key is optional.
 # The values below are the defaults: delete what you don't change.
-# Lines starting with # are comments. Generated with: orna config
+# Text after a # and a space is a comment. Generated with: orna config
 
 # --- Page ---------------------------------------------------------------------
 

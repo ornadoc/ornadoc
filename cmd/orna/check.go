@@ -21,13 +21,14 @@ func check(files []string, root string, w io.Writer) int {
 			}
 			continue
 		}
-		_, err := renderInput(f, "", root)
+		r, err := renderDoc(f, "", root)
 		if err != nil {
 			failed++
 			fmt.Fprintf(w, "FAIL %s: %v\n", f, err)
 			continue
 		}
 		fmt.Fprintf(w, "ok   %s\n", f)
+		site.WarnFiles(w, f, r)
 	}
 	return failed
 }

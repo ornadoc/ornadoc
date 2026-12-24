@@ -112,7 +112,11 @@ type Context struct {
 	mdLine   int             // source line of the Markdown being converted, for inline errors
 	ids      map[string]bool // ids set with id: on this page's blocks
 	missing  []string        // links to pages the site does not have
-	work     *work           // template budget of the page, shared by its includes
+	linked   []string        // pages of the site this page links to
+	noImage  []string        // images that cannot be read
+	// noteParts counts the parts of the page that may have footnotes, so their ids differ.
+	noteParts int
+	work      *work // template budget of the page, shared by its includes
 }
 
 // Use marks an asset as used by the page, so its CSS and JS are added.

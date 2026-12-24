@@ -8,12 +8,15 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
 	highlighting "github.com/yuin/goldmark-highlighting/v2"
+	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
@@ -54,13 +57,17 @@ type Result struct {
 	HTML    []byte
 	Meta    map[string]string // front matter
 	Missing []string          // site mode: links to .orna/.md pages that do not exist
-	Scripts map[string]string // site mode or ExternalScripts: "_orna/name.js" -> content
+	Linked  []string          // site mode: source paths of the site's pages this page links to
+	// MissingFiles are the images (src) that do not exist or are outside Root;
+	// empty without Options.Dir.
+	MissingFiles []string
+	Scripts      map[string]string // site mode or ExternalScripts: "_orna/name.js" -> content
 }
 
 func (c *Context) newMarkdown() goldmark.Markdown {
 	// Raw HTML stays escaped (goldmark default), so documents cannot inject scripts.
 	return goldmark.New(
-		goldmark.WithExtensions(extension.GFM, extension.Footnote, extension.Typographer, emoji.Emoji),
+		goldmark.WithExtensions(extension.GFM, extension.NewFootnote(extension.WithFootnoteIDPrefixFunction(c.notePrefix)), extension.Typographer, emoji.Emoji),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID(),
 			parser.WithASTTransformers(util.Prioritized(linkTransformer{c}, 100)),
 			parser.WithInlineParsers(util.Prioritized(&syntaxParser{c: c, trigger: ':'}, 50),
@@ -71,6 +78,15 @@ func (c *Context) newMarkdown() goldmark.Markdown {
 			util.Prioritized(newHighlighter(highlighting.WithStyle("github-dark"),
 				highlighting.WithFormatOptions(chromahtml.WithClasses(false), chromahtml.TabWidth(4))), 200))),
 	)
+}
+
+// notePrefix keeps footnote ids unique: every part of the page numbers its
+// notes from 1. The first part has no prefix.
+func (c *Context) notePrefix(ast.Node) []byte {
+	if c.noteParts < 2 {
+		return nil
+	}
+	return []byte("n" + strconv.Itoa(c.noteParts) + "-")
 }
 
 func newContext(o Options, meta map[string]string) *Context {
@@ -187,7 +203,7 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 		return nil, err
 	}
 	html = postProcess(html, c)
-	res := &Result{Meta: meta, Missing: c.missing}
+	res := &Result{Meta: meta, Missing: c.missing, Linked: c.linked, MissingFiles: c.noImage}
 	res.HTML = page.wrap(html, c, res)
 	return res, nil
 }
@@ -200,7 +216,8 @@ const bom = "\ufeff"
 // lowercased, except CSS variables (--name), which are case-sensitive.
 // A key with no value starts a group: the indented lines under it become
 // group.key (`seo:` then `  description: x` is seo.description). Windows line
-// ends become \n, in the body too.
+// ends become \n, in the body too. A # with a space on both sides starts a
+// comment, so colors (#fff) and "Issue #42" stay values.
 func SplitFrontMatter(src string) (map[string]string, string, int) {
 	meta := map[string]string{}
 	src = strings.TrimPrefix(strings.ReplaceAll(src, "\r\n", "\n"), bom)
@@ -220,7 +237,7 @@ func SplitFrontMatter(src string) (map[string]string, string, int) {
 					if !strings.HasPrefix(k, "--") {
 						k = strings.ToLower(k)
 					}
-					v = strings.TrimSpace(v)
+					v = trimComment(strings.TrimSpace(v))
 					k = strings.TrimSpace(strings.TrimPrefix(k, "- ")) // "- name:" list items read like "name:"
 					indent := len(l) - len(strings.TrimLeft(l, " \t"))
 					switch {
@@ -244,6 +261,25 @@ func SplitFrontMatter(src string) (map[string]string, string, int) {
 		}
 	}
 	return meta, src, 1 // no closing ---: treat as plain body
+}
+
+// commentRe matches a comment after a value, or in place of one.
+var commentRe = regexp.MustCompile(`(^|\s+)#(\s.*)?$`)
+
+// trimComment removes a comment after a value, but not a # inside its quotes.
+func trimComment(v string) string {
+	if v != "" && (v[0] == '"' || v[0] == '\'') {
+		for i := 1; i < len(v); i++ {
+			if v[i] != v[0] {
+				continue
+			}
+			rest := v[i+1:]
+			if loc := commentRe.FindStringIndex(rest); rest == "" || loc != nil && loc[0] == 0 {
+				return v[:i+1]
+			}
+		}
+	}
+	return commentRe.ReplaceAllString(v, "")
 }
 
 // unquote removes one pair of matching surrounding quotes: "a" or 'a'.

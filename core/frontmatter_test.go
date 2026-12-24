@@ -92,3 +92,29 @@ func TestDefaultConfigListsEveryKey(t *testing.T) {
 		t.Errorf("example config: %v", err)
 	}
 }
+
+func TestCommentAfterValue(t *testing.T) {
+	for in, want := range map[string]string{
+		`light # light or dark`:            `light`,
+		"A4\t# paper":                      `A4`,
+		`"#db2777"   # brand`:              `#db2777`,
+		`#6d28d9 # brand`:                  `#6d28d9`,
+		`'a # b' # c`:                      `a # b`,
+		`"a # b"`:                          `a # b`,
+		`"say "hi"" # c`:                   `say "hi"`,
+		`"Inter", sans-serif # font`:       `"Inter", sans-serif`,
+		`light #`:                          `light`,
+		`# only a comment`:                 ``,
+		`#6d28d9`:                          `#6d28d9`,
+		`Issue #42`:                        `Issue #42`,
+		`C# guide`:                         `C# guide`,
+		`linear-gradient(#fff, #eef)`:      `linear-gradient(#fff, #eef)`,
+		`https://example.com/#top # start`: `https://example.com/#top`,
+		`"unclosed`:                        `"unclosed`,
+	} {
+		meta, _, _ := SplitFrontMatter("---\nvars: # mine\n  x: " + in + "\n---\n")
+		if got := meta["vars.x"]; got != want {
+			t.Errorf("%s: got %q, want %q", in, got, want)
+		}
+	}
+}

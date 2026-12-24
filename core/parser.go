@@ -37,19 +37,30 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 	lines := strings.Split(src, "\n")
 	var out, md strings.Builder
 	mdStart := firstLine
-	// shortcut: markdown rendered per segment so refs/footnotes don't cross ::: blocks, upgrade to a goldmark block extension if users hit it
+	inFence := ""
+	var notes map[string]string
+	if strings.Contains(src, "[^") {
+		notes = noteDefs(lines)
+	}
+	// shortcut: markdown rendered per segment so link refs don't cross ::: blocks, nor footnotes into or out of one, upgrade to a goldmark block extension if users hit it
 	flush := func() error {
 		if md.Len() == 0 {
 			return nil
 		}
+		text := md.String()
+		if len(notes) > 0 && inFence == "" {
+			text = addNotes(text, notes)
+		}
+		if strings.Contains(text, "[^") {
+			c.noteParts++
+		}
 		c.mdLine = mdStart
-		if err := c.convert(md.String(), &out); err != nil {
+		if err := c.convert(text, &out); err != nil {
 			return err
 		}
 		md.Reset()
 		return nil
 	}
-	inFence := ""
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		lc := lead(line)

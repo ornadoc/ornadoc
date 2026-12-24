@@ -5,7 +5,9 @@ import (
 	"html"
 	"maps"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -64,14 +66,55 @@ func postProcess(out string, c *Context) string {
 			return strings.Replace(buildTOC(hs, depth, m[4]), "<nav", "<nav"+m[1]+m[2], 1)
 		})
 	}
+	if c.opts.Dir != "" && strings.Contains(out, `src="`) {
+		c.noImage = missingFiles(out, c.opts)
+	}
 	if c.opts.Site {
-		out = rewriteLinks(out, c.opts, func(link string) {
-			if !slices.Contains(c.missing, link) {
+		out = rewriteLinks(out, c.opts, func(link, page string) {
+			switch {
+			case page == "" && !slices.Contains(c.missing, link):
 				c.missing = append(c.missing, link)
+			case page != "" && !slices.Contains(c.linked, page):
+				c.linked = append(c.linked, page)
 			}
 		})
 	}
 	return out
+}
+
+// missingFiles returns the src="..." files of a page that do not exist in
+// o.Root. os.Root also refuses the ones outside it, symlinks included.
+func missingFiles(out string, o Options) []string {
+	root, err := os.OpenRoot(o.Root)
+	if err != nil {
+		return nil // the document came from elsewhere: nothing to compare with
+	}
+	defer root.Close()
+	dir, err := filepath.Rel(o.Root, o.Dir)
+	if err != nil {
+		return nil
+	}
+	var missing []string
+	eachLink(out, func(attr, u string) string {
+		if attr != "src" {
+			return u
+		}
+		name := html.UnescapeString(u)
+		p, _, _ := strings.Cut(name, "?")
+		p, _, _ = strings.Cut(p, "#")
+		if f, err := url.PathUnescape(p); err == nil {
+			p = f
+		}
+		file := filepath.Join(dir, filepath.FromSlash(p))
+		if strings.HasPrefix(p, "/") {
+			file = filepath.FromSlash(strings.TrimPrefix(path.Clean(p), "/"))
+		}
+		if _, err := root.Stat(file); err != nil && !slices.Contains(missing, name) {
+			missing = append(missing, name)
+		}
+		return u
+	})
+	return missing
 }
 
 // replaceSubmatches is ReplaceAllStringFunc that hands fn the submatches of
@@ -123,8 +166,9 @@ func buildTOC(hs []heading, depth int, title string) string {
 // .html) and makes root links ("/docs/") relative to the page, so the site
 // works from any folder or file://. A page written outside its source folder
 // (clean URLs, permalink) gets its relative links re-based on the site root.
-// missing is called with each link to a page the site does not have.
-func rewriteLinks(out string, o Options, missing func(link string)) string {
+// linked is called with each link to a page and that page's source path, "" if
+// the site does not have it.
+func rewriteLinks(out string, o Options, linked func(link, page string)) string {
 	root := o.SiteRoot
 	if root == "" {
 		root = "./" // "/javascript:x" on a top-level page must not become "javascript:x"
@@ -158,9 +202,10 @@ func rewriteLinks(out string, o Options, missing func(link string)) string {
 			if strings.HasSuffix(p, "/") {
 				target = path.Join(target, "index")
 			}
+			var page string
 			var ok bool
-			if p, ok = pageLink(p, path.Clean(target), root, o.Pages); !ok {
-				missing(html.UnescapeString(u))
+			if p, page, ok = pageLink(p, path.Clean(target), root, o.Pages); !ok || page != "" {
+				linked(html.UnescapeString(u), page)
 			}
 		}
 		return p + tail
@@ -206,8 +251,9 @@ func eachLink(s string, fn func(attr, u string) string) string {
 }
 
 // pageLink maps the link p, whose source path is target ("docs/index" for a
-// folder link), to the page's URL. ok is false for a page not in pages.
-func pageLink(p, target, root string, pages map[string]string) (link string, ok bool) {
+// folder link), to the page's URL. page is its source path, if it is in pages;
+// ok is false for a link to a page that is not.
+func pageLink(p, target, root string, pages map[string]string) (link, page string, ok bool) {
 	folder := strings.HasSuffix(p, "/")
 	for _, ext := range []string{".orna", ".md"} {
 		if !folder && !strings.EqualFold(path.Ext(p), ext) {
@@ -218,16 +264,22 @@ func pageLink(p, target, root string, pages map[string]string) (link string, ok 
 			key += ext
 		}
 		url, found := pages[key]
+		if found {
+			page = key
+		}
 		// A page at its plain .html URL keeps the link as written (relative).
 		if found && url != key[:len(key)-len(ext)]+".html" {
-			return root + url, true
+			return root + url, page, true
 		}
 		if !folder {
-			return p[:len(p)-len(ext)] + ".html", found || pages == nil
+			return p[:len(p)-len(ext)] + ".html", page, found || pages == nil
+		}
+		if found {
+			break
 		}
 	}
 	if folder {
-		return p + "index.html", true
+		return p + "index.html", page, true
 	}
-	return p, true
+	return p, "", true
 }

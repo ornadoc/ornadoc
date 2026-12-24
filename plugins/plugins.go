@@ -212,9 +212,17 @@ func Load(dir string) error {
 		return err
 	}
 	for _, p := range ps {
-		if err := p.register(); err != nil {
-			return fmt.Errorf("plugin %s: %w", p.Name, err)
+		if err := p.Register(); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// Register adds the plugin's themes and blocks, as Load does for every plugin.
+func (p *Plugin) Register() error {
+	if err := p.register(); err != nil {
+		return fmt.Errorf("plugin %s: %w", p.Name, err)
 	}
 	return nil
 }
