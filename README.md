@@ -171,7 +171,7 @@ Issues and pull requests are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md). R
 make ci
 ```
 
-CI runs the tests on Linux and macOS, exports a PDF with Chrome and builds the binaries. Pushing a tag like `v0.1.0` publishes them, with checksums, as a GitHub release.
+CI runs the tests on Linux, exports a PDF with Chrome and builds the binaries. Pushing a tag like `v0.1.0` publishes them, with checksums, as a GitHub release.
 
 ## Security
 
