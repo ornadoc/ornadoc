@@ -9,6 +9,11 @@
 
 Ornadoc is Markdown with page backgrounds, boxes, cards, grids, buttons, charts, sortable tables, diagrams and OpenAPI docs - rendered to standalone HTML, PDF or PowerPoint by a small Go library and the `orna` CLI. Documentation: [ornadoc.com](https://ornadoc.com).
 
+<table>
+<tr><th width="50%">You write</th><th width="50%">You get</th></tr>
+<tr>
+<td valign="top">
+
 ````
 ---
 title: Quarterly Report
@@ -17,13 +22,13 @@ theme:
   accent: #6d28d9
 ---
 
-::: section background:"linear-gradient(135deg, #4f46e5, #9333ea)" color:white
+::: section background:#4f46e5 color:white
 # Quarterly Report 2026
 Plain **Markdown** works everywhere.
 :::
 
-::: grid 3
-::: card title:"Revenue" background-color:#eef2ff
+::: grid 2
+::: card title:"Revenue"
 **$1.2M** - up 24%
 :::
 ::: card title:"Churn"
@@ -37,6 +42,13 @@ Revenue: 820, 940, 1100, 1200
 Costs: 610, 650, 700, 720
 :::
 ````
+
+</td>
+<td valign="top">
+<img src=".github/example.png" alt="The rendered page: a purple title band, Revenue and Churn cards side by side, and a bar chart of revenue and costs per quarter" width="400">
+</td>
+</tr>
+</table>
 
 See [`examples/demo.orna`](examples/demo.orna) and its output, [as a web page](https://ornadoc.com/examples/demo/) and [as a PDF](examples/demo.pdf). The [`examples`](examples) folder also has documents a sales or product team writes: a [client proposal](examples/proposal.orna), a [product page](examples/product-page.orna), a [monthly sales review](examples/sales-review.orna) from CSV files and a [pitch deck](examples/pitch.orna).
 
@@ -67,9 +79,10 @@ orna build deck.orna -o deck.pptx   # slide deck -> editable PowerPoint
 orna build site/ -o dist/           # a whole website
 orna check docs/*.orna site/        # validate, exit 1 on any error (CI-friendly)
 orna preview doc.orna               # live preview at http://127.0.0.1:4321, reloads on save
-orna new report.orna -type report  # start from a template: doc, slides or report
+orna new report.orna -type report   # start from a template: doc, slides or report
 orna config -o .ornarc              # shared settings file with every option and its default
 orna plugin add ./my-plugin         # add blocks and themes from a plugin folder or git URL
+orna install-chrome                 # download a small Chrome for PDF export
 ```
 
 `orna build -` reads from stdin and writes HTML to stdout. Run `orna help` for every command and flag, or see the [CLI reference](https://ornadoc.com/docs/cli/).
@@ -149,11 +162,10 @@ For editing, there is a [VS Code extension](https://ornadoc.com/vscode/) with a 
 
 ## Contributing
 
-Issues and pull requests are welcome. Run the tests and check the examples before you send a change:
+Issues and pull requests are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md). Run the linters, the tests and the example checks before you send a change:
 
 ```sh
-go test -race ./...
-go run ./cmd/orna check examples
+make ci
 ```
 
 CI runs the tests on Linux and macOS, exports a PDF with Chrome and builds the binaries. Pushing a tag like `v0.1.0` publishes them, with checksums, as a GitHub release.
