@@ -138,34 +138,3 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Ornadoc $TAG" --generate-notes --verify-tag
-
-  # Opens a PR on the browser editor that bumps its ornadoc-version to this tag,
-  # so editor.ornadoc.com gets rebuilt with the new renderer. Needs the repository
-  # variable EDITOR_REPO (owner/name) and the secret EDITOR_PR_TOKEN: a fine-grained
-  # token with Contents and Pull requests read/write on that repo. Skipped without them.
-  editor-pr:
-    name: Editor PR
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Open the PR
-        env:
-          GH_TOKEN: ${{ secrets.EDITOR_PR_TOKEN }}
-          REPO: ${{ vars.EDITOR_REPO }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          if [[ -z "$GH_TOKEN" || -z "$REPO" ]]; then
-            echo "::notice::EDITOR_REPO or EDITOR_PR_TOKEN not set, no editor PR opened"; exit 0
-          fi
-          gh repo clone "$REPO" editor -- --depth 1 && cd editor
-          file="$(git ls-files '*ornadoc-version' | head -1)"
-          [[ -n "$file" ]] || { echo "::error::no ornadoc-version file in $REPO"; exit 1; }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "ornadoc-$TAG"
-          echo "$TAG" > "$file"
-          git commit -qam "chore: update ornadoc to $TAG"
-          git push -q origin "ornadoc-$TAG"
-          gh pr create --repo "$REPO" --head "ornadoc-$TAG" --title "Update Ornadoc to $TAG" \
-            --body "Ornadoc $TAG was released: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
