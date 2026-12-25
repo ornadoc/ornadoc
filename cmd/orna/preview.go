@@ -32,13 +32,19 @@ const reloadScript = `<script>
 </script>`
 
 // previewHandler serves the rendered document at "/", its version for live
-// reload, and other files from the document's folder (relative images).
+// reload, and other files from the document's folder (relative images), else
+// from root ("/" paths), if given.
 func previewHandler(path, root string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/__orna/version", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, pageVersion(filepath.Dir(path))) // includes, images, data files and the config reload too
+		v := pageVersion(filepath.Dir(path)) // includes, images, data files and the config reload too
+		if root != "" {
+			v += "-" + dirVersion(root)
+		}
+		fmt.Fprint(w, v)
 	})
-	files := folderFiles(filepath.Dir(path))
+	// shortcut: the page is at "/", so a name in both folders is the document's; serve the page at its path in root if users hit it.
+	files := folderFiles(filepath.Dir(path), root)
 	scripts := &scriptStore{}
 	mux.Handle("/_orna/", scripts)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

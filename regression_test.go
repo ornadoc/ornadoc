@@ -30,6 +30,12 @@ func TestRenderRegressions(t *testing.T) {
 		{"custom scheme", "[a](vscode://x) <vscode://y>\n", "", "vscode://y", "href=\"vscode"},
 		{"scheme behind an entity", "[a](java&#9;script&#58;alert(1))\n", "", "<a href=\"\"", "alert"},
 		{"control: safe links", "[a](tel:1) [b](x.html?t=1:2)\n", "", "href=\"x.html?t=1:2\"", "href=\"\""},
+		{"phone button", "::: button href:tel:+401\nCall\n:::\n", "", "href=\"tel:+401\"", ""},
+		{"colon in a query", "::: button href:\"/s?t=10:30\"\nx\n:::\n", "", "href=\"/s?t=10:30\"", ""},
+		{"button with a scheme behind an entity", "::: button href:\"&#106;avascript:alert(1)\"\nx\n:::\n", "unsafe link", "", ""},
+		{"button with a scheme behind a tab", "::: button href:\"java\tscript:alert(1)\"\nx\n:::\n", "unsafe link", "", ""},
+		{"figure is not mail", "::: figure src:mailto:a@b.c\n", "unsafe link", "", ""},
+		{"chart sums past the number range", "::: chart bar stacked\nlabels: a\nx: 1e308\ny: 1e308\n:::\n", "1e308", "", ""},
 		{"OpenAPI 3.1 types and version", fence + "openapi\nopenapi: 3.1.0\ninfo: {title: T, version: 1.10}\npaths:\n  /a:\n    get:\n      parameters:\n        - {name: q, in: query, schema: {type: [string, \"null\"]}}\n      responses: {\"200\": {description: ok}}\n" + fence + "\n", "", "string | null", "[string"},
 	}
 	for _, tt := range tests {

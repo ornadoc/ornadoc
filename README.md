@@ -68,21 +68,21 @@ Download the binary for your system from the [releases page](https://github.com/
 go install github.com/ornadoc/ornadoc/cmd/orna@latest
 ```
 
-Check it with `orna version`. PDF export uses Chrome, Chromium or Edge. Ornadoc looks for them on `PATH` and in their usual install folders on macOS and Windows, or you can set `ORNA_CHROME=/path/to/chrome`. No browser, or want faster PDFs? `orna install-chrome` downloads `chrome-headless-shell`, a small Chrome from Google that starts about three times faster (over 100 MB).
+Check it with `orna version`. PDF and PowerPoint export use Chrome, Chromium or Edge. Ornadoc looks for them on `PATH` and in their usual install folders on macOS and Windows, or you can set `ORNA_CHROME=/path/to/chrome`. No browser, or want faster PDFs? `orna install-chrome` downloads `chrome-headless-shell`, a small Chrome from Google that starts about three times faster (over 100 MB).
 
 ## Usage
 
 ```sh
 orna build doc.orna                 # -> doc.html
 orna build doc.orna -o doc.pdf      # -> PDF
-orna build deck.orna -o deck.pptx   # slide deck -> editable PowerPoint
+orna build deck.orna -o deck.pptx   # slide deck -> PowerPoint, exactly as the HTML
 orna build site/ -o dist/           # a whole website
 orna check docs/*.orna site/        # validate, exit 1 on any error (CI-friendly)
 orna preview doc.orna               # live preview at http://127.0.0.1:4321, reloads on save
 orna new report.orna -type report   # start from a template: doc, slides or report
 orna config -o .ornarc              # shared settings file with every option and its default
 orna plugin add ./my-plugin         # add blocks and themes from a plugin folder or git URL
-orna install-chrome                 # download a small Chrome for PDF export
+orna install-chrome                 # download a small Chrome for PDF and PowerPoint export
 ```
 
 `orna build -` reads from stdin and writes HTML to stdout. Run `orna help` for every command and flag, or see the [CLI reference](https://ornadoc.com/docs/cli/).
@@ -120,19 +120,22 @@ func main() {
 
 ### PowerPoint and Google Slides
 
-`orna build deck.orna -o deck.pptx` exports the deck as a PowerPoint file you can edit. Google Slides (File > Import slides, or open the file from Drive) and Keynote open it too.
+`orna build deck.orna -o deck.pptx` exports a PowerPoint file whose slides look exactly like the HTML: each one is a sharp picture drawn with Chrome, at the deck's own size, with emoji, cards, charts, diagrams and math. Web links can be clicked, and the slide's text is the picture's description, for screen readers. Google Slides (File > Import slides, or open the file from Drive) and Keynote open it too. It takes a second or two per slide.
 
-| In Ornadoc | In PowerPoint |
+To change the text in PowerPoint, add `-editable`. The look is then simpler. Without Chrome you get this version too, with a warning:
+
+| In Ornadoc | In PowerPoint, with `-editable` |
 |----------|---------------|
 | First `#` or `##` heading | The slide title (a `#` heading makes a centered title slide) |
 | Paragraphs, lists, quotes, code | Editable text, with bold, italic, code and links kept |
-| Tables, ```` ```csv ````, `::: chart` | Editable tables (a chart becomes its data table) |
+| Tables, ```` ```csv ```` | Editable tables |
+| `::: chart`, ```` ```mermaid ```` (with the [mermaid plugin](https://github.com/ornadoc/plugin-mermaid)) | Pictures, as in the deck |
 | Local `.png`, `.jpg`, `.gif` images | Pictures |
 | Theme, `background-color`, `color`, `accent`, `background-image` | Slide colors and background |
 | Cards, boxes, grids | Their text, one after another |
-| Mermaid, math | Their source, as code text |
+| Math | Its source, as code text |
 
-It doesn't need Chrome. The look of cards, charts and diagrams is not kept: export to PDF for an exact copy. Excel and OpenAPI blocks, includes, SVG and remote images are left out, tables show their first 15 rows and 8 columns, and text that doesn't fit is made smaller.
+Charts and diagrams are drawn with Chrome. Without it, a chart becomes its data table and a diagram its source; the rest never needs Chrome. The look of cards is not kept. Excel and OpenAPI blocks, includes, SVG and remote images are left out, tables show their first 15 rows and 8 columns, and text that doesn't fit is made smaller.
 
 ### Websites
 

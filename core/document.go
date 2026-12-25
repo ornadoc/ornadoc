@@ -181,7 +181,12 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	page, err := newPage(meta, o.Page)
+	pageMeta := meta
+	if img := imagePath(meta["background-image"]); o.Site && img != "" {
+		pageMeta = maps.Clone(meta)
+		pageMeta["background-image"] = rebaseImage(img, o)
+	}
+	page, err := newPage(pageMeta, o.Page)
 	if err != nil {
 		return nil, err
 	}

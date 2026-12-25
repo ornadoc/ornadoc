@@ -51,7 +51,7 @@ func findChrome() (string, error) {
 			return os.ExpandEnv(p), nil
 		}
 	}
-	return "", fmt.Errorf("PDF export needs Chrome, Chromium or Edge: run `orna install-chrome`, or set ORNA_CHROME to its path")
+	return "", fmt.Errorf("PDF export and PowerPoint pictures need Chrome, Chromium or Edge: run `orna install-chrome`, or set ORNA_CHROME to its path")
 }
 
 // HTMLToPDF prints an HTML page to pdfPath with headless Chrome. Relative
@@ -65,33 +65,48 @@ func HTMLToPDF(page []byte, baseDir, pdfPath string) error {
 // HTMLToPDFRoot is HTMLToPDF for a page of a website: baseDir is inside
 // rootDir, "/x" images load from rootDir, and files are served from there.
 func HTMLToPDFRoot(page []byte, baseDir, rootDir, pdfPath string) error {
-	chrome, err := findChrome()
-	if err != nil {
-		return err
-	}
 	out, err := filepath.Abs(pdfPath)
 	if err != nil {
 		return err
 	}
-	pageURL, stop, err := printServer(page, baseDir, rootDir)
-	if err != nil {
-		return err
-	}
-	defer stop()
+	return runChrome(page, baseDir, rootDir, out, "--no-pdf-header-footer", "--print-to-pdf="+out)
+}
+
+// runChrome opens the page in headless Chrome with args, which make it write out.
+func runChrome(page []byte, baseDir, rootDir, out string, args ...string) error {
 	old, _ := os.Stat(out) // nil if there is none
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-		"--virtual-time-budget=15000", // let scripts (math, plugin diagrams) finish before printing
-		"--print-to-pdf="+out, pageURL)
-	cmd.WaitDelay = 5 * time.Second // Chrome's child processes may keep the output open after a timeout
-	if msg, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("chrome print failed: %w\n%s", err, msg)
+	if _, err := chromeOutput(page, baseDir, rootDir, args...); err != nil {
+		return err
 	}
 	if st, err := os.Stat(out); err != nil || old != nil && st.ModTime().Equal(old.ModTime()) {
 		return fmt.Errorf("chrome did not produce %s", out)
 	}
 	return nil
+}
+
+// chromeOutput opens the page in headless Chrome with args and returns what it prints.
+func chromeOutput(page []byte, baseDir, rootDir string, args ...string) ([]byte, error) {
+	chrome, err := findChrome()
+	if err != nil {
+		return nil, err
+	}
+	pageURL, stop, err := printServer(page, baseDir, rootDir)
+	if err != nil {
+		return nil, err
+	}
+	defer stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, chrome, slices.Concat([]string{"--headless=new", "--disable-gpu",
+		"--virtual-time-budget=15000"}, // let scripts (math, plugin diagrams) finish before printing
+		args, []string{pageURL})...)
+	cmd.WaitDelay = 5 * time.Second // Chrome's child processes may keep the output open after a timeout
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("chrome print failed: %w\n%s", err, stderr.Bytes())
+	}
+	return stdout.Bytes(), nil
 }
 
 // pdfLinksJS drops links a PDF cannot follow (other local pages): they would

@@ -1,8 +1,10 @@
 // Package pptx exports an Ornadoc slide deck (layout: slides) as an editable
 // PowerPoint file, which Google Slides and Keynote open too. Headings,
-// paragraphs, lists, tables, chart data and local pictures become real
-// PowerPoint text, tables and pictures; the look of cards, charts and
-// diagrams is not kept (their text is).
+// paragraphs, lists, tables and local pictures become real PowerPoint text,
+// tables and pictures. Charts and mermaid diagrams become pictures with
+// BuildWith; Build keeps a chart's data table and a diagram's source. The
+// look of cards is not kept (their text is); BuildPictures keeps the exact look
+// of every slide, as a picture.
 package pptx
 
 import (
@@ -27,10 +29,35 @@ const (
 	marginX    = 548640   // 0.6 in
 	bodySize   = 20.0     // points
 	maxSlides  = 500
+	drawnPx    = slideW / 1280 / 2 // a pixel of a drawn block: slides are 1280 CSS pixels wide
 )
 
-// Build converts an Ornadoc deck to a .pptx file.
-func Build(src []byte, o core.Options) ([]byte, error) {
+// Draw turns a one-block deck into a PNG at two pixels per CSS pixel. block
+// is "chart" or "mermaid". On an error the block is exported as text.
+type Draw func(block string, deck []byte) ([]byte, error)
+
+// Build converts an Ornadoc deck to a .pptx file, without pictures of charts and diagrams.
+func Build(src []byte, o core.Options) ([]byte, error) { return BuildWith(src, o, nil) }
+
+// BuildWith is Build with charts and mermaid diagrams drawn by draw.
+func BuildWith(src []byte, o core.Options, draw Draw) ([]byte, error) {
+	d, err := readDeck(src, o, draw)
+	if err != nil {
+		return nil, err
+	}
+	return write(d)
+}
+
+// deck is what goes in the file.
+type deck struct {
+	title  string
+	slides []*slide
+	colors palette
+	bg     *picture // behind every slide, or nil
+	w, h   int      // slide size in EMU
+}
+
+func readDeck(src []byte, o core.Options, draw Draw) (*deck, error) {
 	meta, body, line, err := core.Prepare(src, o)
 	if err != nil {
 		return nil, err
@@ -42,13 +69,15 @@ func Build(src []byte, o core.Options) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The front matter as written, so that a block is drawn with the deck's theme.
+	front := strings.Join(strings.Split(strings.ReplaceAll(string(src), "\r\n", "\n"), "\n")[:line-1], "\n")
 	parts := core.SlideParts(body, line)
 	if len(parts) > maxSlides {
 		return nil, fmt.Errorf("more than %d slides", maxSlides)
 	}
 	var slides []*slide
 	for _, p := range parts {
-		s, err := buildSlide(p.Src, o, meta)
+		s, err := buildSlide(p.Src, o, meta, front, draw)
 		if err != nil {
 			return nil, fmt.Errorf("slide at line %d: %w", p.Line, err)
 		}
@@ -58,7 +87,7 @@ func Build(src []byte, o core.Options) ([]byte, error) {
 	if img := meta["background-image"]; img != "" {
 		bg = (&builder{o: o}).localPicture(strings.Trim(strings.TrimSuffix(strings.TrimPrefix(img, "url("), ")"), `"' `))
 	}
-	return write(meta["title"], slides, colors, bg)
+	return &deck{meta["title"], slides, colors, bg, slideW, slideH}, nil
 }
 
 var hexRe = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
@@ -122,14 +151,22 @@ func (w *zipWriter) xml(name, s string) {
 	w.add(name, []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`+"\n"+s))
 }
 
-func write(title string, slides []*slide, c palette, bg *picture) ([]byte, error) {
+func write(d *deck) ([]byte, error) {
+	title, slides, c, bg := d.title, d.slides, d.colors, d.bg
 	var buf bytes.Buffer
 	w := &zipWriter{z: zip.NewWriter(&buf)}
 	var types, presRels, sldIDs strings.Builder
 	exts := map[string]bool{}
 	for i, s := range slides {
 		n := i + 1
-		xmlBody, rels := slideXML(s, c)
+		var shapes string
+		var rels []*picture
+		if s.shot != nil {
+			shapes, rels = shotXML(s, d.w, d.h), []*picture{s.shot}
+		} else {
+			shapes, rels = slideXML(s, c)
+		}
+		xmlBody := `<p:sld ` + ns + `><p:cSld><p:spTree>` + groupProps + shapes + `</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
 		w.xml(fmt.Sprintf("ppt/slides/slide%d.xml", n), xmlBody)
 		var r strings.Builder
 		r.WriteString(`<Relationship Id="rId1" Type="` + relNS + `/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`)
@@ -179,7 +216,7 @@ func write(title string, slides []*slide, c palette, bg *picture) ([]byte, error
 	w.xml("docProps/core.xml", `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>`+esc(title)+`</dc:title></cp:coreProperties>`)
 	w.xml("docProps/app.xml", `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Ornadoc</Application></Properties>`)
 	w.xml("ppt/presentation.xml", `<p:presentation `+ns+` saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdM"/></p:sldMasterIdLst>`+
-		`<p:sldIdLst>`+sldIDs.String()+`</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`)
+		`<p:sldIdLst>`+sldIDs.String()+`</p:sldIdLst>`+fmt.Sprintf(`<p:sldSz cx="%d" cy="%d"/>`, d.w, d.h)+`<p:notesSz cx="6858000" cy="9144000"/></p:presentation>`)
 	w.xml("ppt/_rels/presentation.xml.rels", relsXML(`<Relationship Id="rIdM" Type="`+relNS+`/slideMaster" Target="slideMasters/slideMaster1.xml"/>`+
 		`<Relationship Id="rIdT" Type="`+relNS+`/theme" Target="theme/theme1.xml"/>`+
 		`<Relationship Id="rIdP" Type="`+relNS+`/presProps" Target="presProps.xml"/>`+
@@ -229,7 +266,7 @@ func esc(s string) string {
 // layout sizes, in EMU.
 type box struct{ x, y, w, h int }
 
-// slideXML lays out a slide top to bottom and returns its XML and pictures.
+// slideXML lays out a slide top to bottom and returns its shapes and pictures.
 func slideXML(s *slide, c palette) (string, []*picture) {
 	var shapes strings.Builder
 	id := 2
@@ -287,6 +324,9 @@ func slideXML(s *slide, c palette) (string, []*picture) {
 			if w > width {
 				w, h = width, int(float64(width)*float64(p.h)/float64(p.w))
 			}
+			if p.drawn && w > p.w*drawnPx { // no larger than in the deck
+				w, h = p.w*drawnPx, p.h*drawnPx
+			}
 			pictures = append(pictures, p)
 			fmt.Fprintf(&shapes, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d" descr="%s"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
 				`<p:blipFill><a:blip r:embed="rIdP%d"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`,
@@ -311,7 +351,7 @@ func slideXML(s *slide, c palette) (string, []*picture) {
 		y += int(gap * scale)
 		id++
 	}
-	return `<p:sld ` + ns + `><p:cSld><p:spTree>` + groupProps + shapes.String() + `</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`, pictures
+	return shapes.String(), pictures
 }
 
 const (
@@ -356,7 +396,11 @@ func textShape(id int, ps []para, b box, size float64, links []string, c palette
 	for _, p := range ps {
 		body.WriteString(`<a:p><a:pPr`)
 		if p.level > 0 {
-			fmt.Fprintf(&body, ` marL="%d" indent="-285750"`, 285750+(p.level-1)*457200)
+			indent := 0
+			if p.bullet || p.number {
+				indent = -285750
+			}
+			fmt.Fprintf(&body, ` marL="%d" indent="%d" lvl="%d"`, 285750+(p.level-1)*457200, indent, min(p.level-1, 8))
 		}
 		if p.center {
 			body.WriteString(` algn="ctr"`)
@@ -364,7 +408,11 @@ func textShape(id int, ps []para, b box, size float64, links []string, c palette
 		fmt.Fprintf(&body, `><a:spcBef><a:spcPts val="%d"/></a:spcBef>`, int(size*30))
 		switch {
 		case p.number:
-			body.WriteString(`<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>`)
+			start := ""
+			if p.start > 1 {
+				start = fmt.Sprintf(` startAt="%d"`, min(p.start, 32767)) // the format's limit
+			}
+			body.WriteString(`<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"` + start + `/>`)
 		case p.bullet:
 			body.WriteString(`<a:buFont typeface="Arial"/><a:buChar char="•"/>`)
 		default:

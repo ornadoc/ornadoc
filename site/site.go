@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	neturl "net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -200,7 +201,7 @@ func indexEntry(rel, url string, r *core.Result) Entry {
 		n++
 	}
 	// "./": a page file named "javascript:x.orna" must stay a relative link.
-	return Entry{URL: "./" + url, Title: title, Text: text}
+	return Entry{URL: "./" + (&neturl.URL{Path: url}).EscapedPath(), Title: title, Text: text}
 }
 
 // mainText is what is inside the page's <main> element (to its last </main>).

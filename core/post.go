@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"html"
 	"maps"
@@ -70,6 +71,7 @@ func postProcess(out string, c *Context) string {
 		c.noImage = missingFiles(out, c.opts)
 	}
 	if c.opts.Site {
+		out = rewriteImages(out, c.opts)
 		out = rewriteLinks(out, c.opts, func(link, page string) {
 			switch {
 			case page == "" && !slices.Contains(c.missing, link):
@@ -169,46 +171,88 @@ func buildTOC(hs []heading, depth int, title string) string {
 // linked is called with each link to a page and that page's source path, "" if
 // the site does not have it.
 func rewriteLinks(out string, o Options, linked func(link, page string)) string {
-	root := o.SiteRoot
-	if root == "" {
-		root = "./" // "/javascript:x" on a top-level page must not become "javascript:x"
-	}
-	dir := path.Dir(o.Page)
-	base := "" // prefix for relative links
-	if url, ok := o.Pages[o.Page]; ok && path.Dir(url+"x") != dir {
-		base = root
-		if dir != "." {
-			base += dir + "/"
-		}
-	}
-	return eachLink(out, func(attr, u string) string {
-		p, tail := u, "" // tail is the ?query and #anchor
+	return eachLink(out, func(attr, v string) string {
+		u := html.UnescapeString(v) // "a&amp;b.md" is the page a&b.md, and &#39; has no #anchor
+		p, tail := u, ""            // tail is the ?query and #anchor
 		if i := strings.IndexAny(u, "?#"); i >= 0 {
 			p, tail = u[:i], u[i:]
 		}
 		if p == "" {
-			return u
+			return v
 		}
-		target := path.Join(dir, p)
-		if strings.HasPrefix(p, "/") {
-			p, target = root+p[1:], p[1:]
+		target := p
+		if t, err := url.PathUnescape(p); err == nil {
+			target = t
+		}
+		if strings.HasPrefix(target, "/") {
+			target = target[1:]
 		} else {
-			p = base + p
+			target = path.Join(path.Dir(o.Page), target)
 		}
+		p = rebase(p, o)
 		if attr == "href" {
-			if t, err := url.PathUnescape(target); err == nil {
-				target = t
-			}
 			if strings.HasSuffix(p, "/") {
 				target = path.Join(target, "index")
 			}
 			var page string
 			var ok bool
-			if p, page, ok = pageLink(p, path.Clean(target), root, o.Pages); !ok || page != "" {
-				linked(html.UnescapeString(u), page)
+			if p, page, ok = pageLink(p, path.Clean(target), siteRoot(o), o.Pages); !ok || page != "" {
+				linked(u, page)
 			}
 		}
-		return p + tail
+		if p+tail == u {
+			return v
+		}
+		return html.EscapeString(p + tail)
+	})
+}
+
+// siteRoot is the prefix of root links. Never "": "/javascript:x" on a
+// top-level page must not become "javascript:x".
+func siteRoot(o Options) string { return cmp.Or(o.SiteRoot, "./") }
+
+// rebase makes a "/x" or relative address written in page o.Page work from
+// the address the page is published at.
+func rebase(p string, o Options) string {
+	if strings.HasPrefix(p, "/") {
+		return siteRoot(o) + p[1:]
+	}
+	dir := path.Dir(o.Page)
+	if url, ok := o.Pages[o.Page]; !ok || path.Dir(url+"x") == dir {
+		return p
+	}
+	if dir != "." {
+		p = escapePath(dir) + "/" + p
+	}
+	return siteRoot(o) + p
+}
+
+// rebaseImage is rebase for a background image; web addresses stay.
+func rebaseImage(u string, o Options) string {
+	if !linkValueRe.MatchString(u + `"`) {
+		return u
+	}
+	return rebase(u, o)
+}
+
+// escapePath escapes a file path for use in a URL: "C#.html" -> "C%23.html".
+func escapePath(p string) string { return (&url.URL{Path: p}).EscapedPath() }
+
+var (
+	// styleAttrRe matches tags only: quotes in text are escaped.
+	styleAttrRe = regexp.MustCompile(`style="[^"]*"`)
+	styleURLRe  = regexp.MustCompile(`url\(&#34;(.*?)&#34;\)`)
+)
+
+// rewriteImages is rewriteLinks for the background-image of blocks.
+func rewriteImages(out string, o Options) string {
+	if !strings.Contains(out, "background-image:url(") {
+		return out
+	}
+	return styleAttrRe.ReplaceAllStringFunc(out, func(style string) string {
+		return replaceSubmatches(styleURLRe, style, func(m []string) string {
+			return "url(&#34;" + html.EscapeString(rebaseImage(html.UnescapeString(m[1]), o)) + "&#34;)"
+		})
 	})
 }
 
@@ -269,7 +313,7 @@ func pageLink(p, target, root string, pages map[string]string) (link, page strin
 		}
 		// A page at its plain .html URL keeps the link as written (relative).
 		if found && url != key[:len(key)-len(ext)]+".html" {
-			return root + url, page, true
+			return root + escapePath(url), page, true
 		}
 		if !folder {
 			return p[:len(p)-len(ext)] + ".html", page, found || pages == nil

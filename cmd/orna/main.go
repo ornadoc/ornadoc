@@ -6,6 +6,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -24,7 +25,8 @@ const usage = `orna - Markdown with boxes, cards, backgrounds, charts and more
 
 Usage:
   orna build <doc.orna|.md> [-o out.html|out.pdf]   render one document
-  orna build <deck.orna> -o deck.pptx                editable PowerPoint (Google Slides) of a slide deck
+  orna build <deck.orna> -o deck.pptx [-editable]   PowerPoint (Google Slides) that looks like the HTML;
+                                                  -editable: text and tables to edit, a simpler look
   orna build - [-base dir] [-o out.html|out.pdf]  read stdin; -base resolves includes/images
   orna build <folder> [-o dist]                   build a website from a folder
   orna check [-root dir] <doc|folder>...          validate, exit 1 on errors
@@ -39,8 +41,8 @@ Usage:
   orna plugin update <name|folder|git-url>        reinstall a plugin from where it came from,
                                                   or from a new folder or git URL
   orna plugin remove <name>                       uninstall a plugin
-  orna install-chrome                             download a small Chrome for PDF export (over 100 MB),
-                                                  or update it
+  orna install-chrome                             download a small Chrome for PDF and PowerPoint
+                                                  export (over 100 MB), or update it
   orna version                                    print the version
 
   -root dir     for a single page of a site: where "/" paths such as
@@ -151,12 +153,16 @@ func docCmd(cmd string, args []string) error {
 func buildCmd(fs *flag.FlagSet, config, root *string, args []string) error {
 	out := fs.String("o", "", "output: .html or .pdf for a document, .pptx for a slide deck, a folder for a site (default dist)")
 	base := fs.String("base", "", "with stdin (-): folder that includes, images and src: files resolve from")
+	editable := fs.Bool("editable", false, "with a .pptx output: text and tables to edit in PowerPoint, instead of slides that look exactly like the HTML")
 	in := parseOne(fs, args)
 	if err := useConfig(*config); err != nil {
 		return err
 	}
 	if !isDir(in) {
-		return build(in, *out, *base, *root)
+		return build(in, *out, *base, *root, *editable)
+	}
+	if *editable {
+		return errors.New("-editable is for slide decks, not folders")
 	}
 	dist := cmp.Or(*out, "dist")
 	if err := site.Build(in, dist, os.Stderr); err != nil {
@@ -279,21 +285,72 @@ func readInput(in, base string) (src []byte, dir string, err error) {
 	return src, filepath.Dir(in), err
 }
 
-// buildPPTX exports a slide deck as an editable PowerPoint file.
-func buildPPTX(in, out, baseDir, root string) error {
+// drawer draws a deck's charts and diagrams with Chrome. What it cannot draw
+// is exported as text, with a warning on log.
+func drawer(o ornadoc.Options, log io.Writer) pptx.Draw {
+	base := cmp.Or(o.Dir, ".")
+	noPlugin := errors.New("mermaid diagrams are exported as text: install the mermaid plugin to draw them (orna plugin add https://github.com/ornadoc/plugin-mermaid)")
+	var failed error // Chrome does not work: do not try it for every block
+	warned := false
+	return func(block string, deck []byte) ([]byte, error) {
+		if block == "mermaid" && !core.IsFence(block) {
+			if !warned {
+				warned = true
+				fmt.Fprintln(log, "warning:", noPlugin)
+			}
+			return nil, noPlugin
+		}
+		if failed != nil {
+			return nil, failed
+		}
+		var png []byte
+		r, err := ornadoc.RenderWith(deck, o)
+		if err == nil {
+			png, err = ornadoc.HTMLToPNG(r.HTML, base, cmp.Or(o.Root, base))
+			if err == nil {
+				return png, nil
+			}
+		}
+		if r == nil || errors.Is(err, ornadoc.ErrEmptyDrawing) { // only this block is at fault
+			fmt.Fprintf(log, "warning: a %s is exported as text: %v\n", block, err)
+			return nil, err
+		}
+		failed = err
+		fmt.Fprintln(log, "warning: charts and diagrams are exported as text:", err)
+		return nil, err
+	}
+}
+
+// buildPPTX exports a slide deck as a PowerPoint file: slides that look exactly
+// like the HTML, as pictures, or with editable as text, tables and pictures.
+func buildPPTX(in, out, baseDir, root string, editable bool) error {
 	src, dir, err := readInput(in, baseDir)
 	if err != nil {
 		return err
 	}
 	opts := ornadoc.Options{Dir: dir, Root: root}
+	if in != "-" {
+		opts.Page = filepath.Base(in) // the page id, for custom.css
+	}
 	r, err := ornadoc.RenderWith(src, opts) // the export skips what it cannot show: report mistakes as check does
 	if err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
 	site.WarnFiles(os.Stderr, in, r)
-	data, err := pptx.Build(src, opts)
+	var draw pptx.Draw
+	if editable {
+		draw = drawer(opts, os.Stderr)
+	}
+	data, err := pptx.BuildWith(src, opts, draw)
 	if err != nil {
 		return fmt.Errorf("%s: %w", in, err)
+	}
+	if !editable {
+		if exact, err := exactPPTX(src, r, opts); err == nil {
+			data = exact
+		} else {
+			fmt.Fprintln(os.Stderr, "warning: the slides are exported as editable text, which does not look like the HTML:", err)
+		}
 	}
 	if err := os.WriteFile(out, data, 0o644); err != nil {
 		return err
@@ -302,9 +359,25 @@ func buildPPTX(in, out, baseDir, root string) error {
 	return nil
 }
 
-func build(in, out, baseDir, root string) error {
+func exactPPTX(src []byte, r *ornadoc.Result, o ornadoc.Options) ([]byte, error) {
+	base := cmp.Or(o.Dir, ".")
+	w, h := core.SlideSize(r.Meta["page-size"])
+	images, err := ornadoc.DrawSlides(r.HTML, w, h, base, cmp.Or(o.Root, base))
+	if err != nil {
+		return nil, err
+	}
+	return pptx.BuildPictures(src, o, w, h, images)
+}
+
+func build(in, out, baseDir, root string, editable bool) error {
+	if out != "" && sameFile(in, out) {
+		return fmt.Errorf("%s: the output would replace the document itself; pick another file with -o", in)
+	}
 	if strings.EqualFold(filepath.Ext(out), ".pptx") {
-		return buildPPTX(in, out, baseDir, root)
+		return buildPPTX(in, out, baseDir, root, editable)
+	}
+	if editable {
+		return errors.New("-editable is for PowerPoint files: add -o deck.pptx")
 	}
 	r, err := renderDoc(in, baseDir, root)
 	if err != nil {

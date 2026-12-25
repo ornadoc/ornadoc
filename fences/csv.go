@@ -54,11 +54,17 @@ func ParseCSV(body, delimiter string) ([][]string, error) {
 
 // parseDelimited parses CSV/TSV text; ragged rows and stray quotes are allowed.
 func parseDelimited(body string, sep rune) ([][]string, error) {
-	r := csv.NewReader(strings.NewReader(strings.TrimSpace(strings.TrimPrefix(body, "\ufeff"))))
+	body = strings.TrimPrefix(body, "\ufeff")
+	if sep == '\t' {
+		body = strings.Trim(body, "\r\n") // a tab at either end is an empty cell
+	} else {
+		body = strings.TrimSpace(body)
+	}
+	r := csv.NewReader(strings.NewReader(body))
 	r.Comma = sep
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true
-	r.TrimLeadingSpace = true
+	r.TrimLeadingSpace = sep != '\t' // it would skip empty cells too
 	rows, err := r.ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("data: %w", err)

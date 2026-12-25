@@ -52,6 +52,12 @@ var schemeRe = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*):`)
 // open: http, https, mailto, tel or one of extra. The renderer still decides
 // which data: addresses are images.
 func allowedScheme(u string, extra ...string) bool {
+	s := scheme(u)
+	return s == "" || slices.Contains(append([]string{"http", "https", "mailto", "tel"}, extra...), s)
+}
+
+// scheme is the lowercase scheme a browser sees in u, "" for a relative address.
+func scheme(u string) string {
 	u = string(util.ResolveEntityNames(util.ResolveNumericReferences([]byte(u))))
 	u = strings.Map(func(r rune) rune { // browsers skip these in front of and inside a scheme
 		if r <= ' ' {
@@ -59,6 +65,8 @@ func allowedScheme(u string, extra ...string) bool {
 		}
 		return r
 	}, u)
-	m := schemeRe.FindStringSubmatch(u)
-	return m == nil || slices.Contains(append([]string{"http", "https", "mailto", "tel"}, extra...), strings.ToLower(m[1]))
+	if m := schemeRe.FindStringSubmatch(u); m != nil {
+		return strings.ToLower(m[1])
+	}
+	return ""
 }

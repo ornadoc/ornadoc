@@ -50,10 +50,16 @@ type chartData struct {
 	series []series
 }
 
+// maxNum leaves room to add values up: a sum past float64's range draws nothing.
+const maxNum = 1e300
+
 func parseNum(s string) (float64, error) {
 	x, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	if err != nil || math.IsInf(x, 0) || math.IsNaN(x) {
+	if err != nil || math.IsNaN(x) {
 		return 0, fmt.Errorf("%q is not a number", strings.TrimSpace(s))
+	}
+	if math.Abs(x) > maxNum {
+		return 0, fmt.Errorf("%q is too large", strings.TrimSpace(s))
 	}
 	return x, nil
 }

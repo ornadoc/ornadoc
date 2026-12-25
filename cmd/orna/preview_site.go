@@ -7,6 +7,7 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -125,7 +126,8 @@ func sitePreviewHandler(root string) http.Handler {
 		if !ok {
 			if _, ok := pageFor(routes, r.URL.Path+"/"); ok && !strings.HasSuffix(r.URL.Path, "/") {
 				// clean URL: relative links need the slash; the cleaned path cannot be "//host"
-				http.Redirect(w, r, path.Clean("/"+r.URL.Path)+"/", http.StatusMovedPermanently)
+				to := url.URL{Path: path.Clean("/"+r.URL.Path) + "/"}
+				http.Redirect(w, r, to.EscapedPath(), http.StatusMovedPermanently)
 				return
 			}
 			files.ServeHTTP(w, r)
@@ -148,15 +150,34 @@ func sitePreviewHandler(root string) http.Handler {
 	return mux
 }
 
-// folderFiles serves the files under dir. os.Root refuses paths, symlinks
-// included, that lead outside dir.
+// folderFiles serves the files under dirs, from the first that has the file; ""
+// is skipped. os.Root refuses paths, symlinks included, that lead outside a dir.
 // shortcut: symlinks with absolute targets are refused even when they point inside dir; resolve them first if users need that.
-func folderFiles(dir string) http.Handler {
-	r, err := os.OpenRoot(dir)
-	if err != nil {
-		return http.NotFoundHandler()
+func folderFiles(dirs ...string) http.Handler {
+	var all firstFS
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		if r, err := os.OpenRoot(dir); err == nil {
+			all = append(all, r.FS()) // r stays open for the life of the server
+		}
 	}
-	return http.FileServerFS(r.FS()) // r stays open for the life of the server
+	return http.FileServerFS(all)
+}
+
+// firstFS opens a file from the first file system that has it.
+type firstFS []fs.FS
+
+func (all firstFS) Open(name string) (fs.File, error) {
+	err := error(&fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist})
+	for _, f := range all {
+		var file fs.File
+		if file, err = f.Open(name); err == nil {
+			return file, nil
+		}
+	}
+	return nil, err
 }
 
 // pageFor maps "/docs/", "/docs/intro.html" or a clean URL to its source page.

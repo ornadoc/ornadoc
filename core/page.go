@@ -97,10 +97,20 @@ var pxPer = map[string]float64{"px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25
 // slideSizeCSS sizes a deck's slides and PDF pages from pdf.size (already
 // validated by pageSizeRe); empty keeps the 1280x720 default.
 func slideSizeCSS(size string) string {
+	w, h := SlideSize(size)
+	// Text follows width on 16:9 slides; taller slides get bigger text (sqrt of
+	// how much taller than 16:9 they are), so a portrait carousel stays readable.
+	fs := 2.3 * math.Sqrt(math.Max(1, h/w*16/9))
+	return fmt.Sprintf(`@page{size:%.6gpx %.6gpx;margin:0}.orna-slide{width:%.6gpx;height:%.6gpx;font-size:%.4gpx;padding:%.4gpx %.4gpx}`,
+		w, h, w, h, fs*w/100, 5*w/100, 7*w/100)
+}
+
+// SlideSize is the width and height of a deck's slides in CSS pixels, from a
+// rendered page's Meta["page-size"] (pdf: size).
+func SlideSize(size string) (w, h float64) {
 	if size == "" {
 		size = "1280px 720px"
 	}
-	var w, h float64
 	f := strings.Fields(strings.ToLower(size))
 	if mm, ok := paperMM[f[0]]; ok {
 		w, h = mm[0]*pxPer["mm"], mm[1]*pxPer["mm"]
@@ -110,11 +120,7 @@ func slideSizeCSS(size string) string {
 	} else {
 		w, h = lengthPx(f[0]), lengthPx(f[1])
 	}
-	// Text follows width on 16:9 slides; taller slides get bigger text (sqrt of
-	// how much taller than 16:9 they are), so a portrait carousel stays readable.
-	fs := 2.3 * math.Sqrt(math.Max(1, h/w*16/9))
-	return fmt.Sprintf(`@page{size:%.6gpx %.6gpx;margin:0}.orna-slide{width:%.6gpx;height:%.6gpx;font-size:%.4gpx;padding:%.4gpx %.4gpx}`,
-		w, h, w, h, fs*w/100, 5*w/100, 7*w/100)
+	return w, h
 }
 
 // lengthPx turns a validated length like "285.75mm" into px.

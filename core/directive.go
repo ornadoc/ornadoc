@@ -162,6 +162,19 @@ func (c *Context) Inline(src string) (string, error) {
 	return html.EscapeString(src), nil
 }
 
+// HeadingText is the text of a Markdown heading, given without its "# ", as
+// readers see it: no markup, no links.
+func (c *Context) HeadingText(src string) string {
+	used := c.used
+	c.used = maps.Clone(used) // only the text is shown: the page needs no script or CSS for it
+	defer func() { c.used = used }()
+	out, err := c.Markdown("# " + src)
+	if err != nil {
+		return src // a mistake in another page is reported there
+	}
+	return strings.TrimSpace(html.UnescapeString(tagRe.ReplaceAllString(out, "")))
+}
+
 // Emoji renders an emoji by its shortcode name (rocket); ok is false if there
 // is none with that name.
 func (c *Context) Emoji(name string) (out string, ok bool, err error) {

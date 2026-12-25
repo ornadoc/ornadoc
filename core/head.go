@@ -2,6 +2,7 @@ package core
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -33,5 +34,17 @@ func hookHead(o Options) (string, error) {
 		}
 		b.WriteString(s)
 	}
-	return rewriteLinks(b.String(), o, func(string, string) {}), nil
+	var out strings.Builder
+	head, last := b.String(), 0
+	rewrite := func(s string) { out.WriteString(rewriteLinks(s, o, func(string, string) {})) }
+	for _, m := range scriptRe.FindAllStringSubmatchIndex(head, -1) {
+		rewrite(head[last:m[2]])
+		out.WriteString(head[m[2]:m[3]])
+		last = m[3]
+	}
+	rewrite(head[last:])
+	return out.String(), nil
 }
+
+// scriptRe finds the code of <script> tags, in which an href="..." is not a link.
+var scriptRe = regexp.MustCompile(`(?is)<script\b[^>]*>(.*?)</script`)

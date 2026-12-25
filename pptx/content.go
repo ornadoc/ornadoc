@@ -11,11 +11,15 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark"
+	emoji "github.com/yuin/goldmark-emoji"
+	emojiast "github.com/yuin/goldmark-emoji/ast"
+	"github.com/yuin/goldmark-emoji/definition"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 
+	"github.com/ornadoc/ornadoc"
 	"github.com/ornadoc/ornadoc/core"
 	"github.com/ornadoc/ornadoc/fences"
 )
@@ -27,6 +31,9 @@ type slide struct {
 	items      []item
 	links      []string // hyperlink targets, by rel order
 	hasContent bool
+	// shot is the whole slide as a picture, with links at hot; the rest is then unused.
+	shot *picture
+	hot  []ornadoc.SlideLink
 }
 
 type item struct {
@@ -40,6 +47,7 @@ type para struct {
 	level  int  // list nesting, 0 = plain paragraph
 	bullet bool // "•", else numbered when ordered
 	number bool
+	start  int // the number its run of numbered paragraphs starts at
 	center bool
 	mono   bool
 	bold   bool
@@ -57,15 +65,18 @@ type picture struct {
 	ext  string // png, jpeg, gif
 	w, h int    // pixels
 	alt  string
+	// drawn: a chart or diagram made by Draw.
+	drawn bool
 }
 
 var (
-	md = goldmark.New(goldmark.WithExtensions(extension.GFM))
+	md = goldmark.New(goldmark.WithExtensions(extension.GFM, emoji.Emoji))
 
-	openRe   = regexp.MustCompile(`^\s*:{3,}\s*([A-Za-z][\w-]*)(.*)$`)
-	closeRe  = regexp.MustCompile(`^\s*:{3,}\s*$`)
-	fenceRe  = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*([\\w-]*)([^`]*)$")
-	inlineRe = regexp.MustCompile(`:([a-z]+)\[([^\]\n]*)\](\{[^}\n]*\})?`)
+	openRe     = regexp.MustCompile(`^\s*:{3,}\s*([A-Za-z][\w-]*)(.*)$`)
+	closeRe    = regexp.MustCompile(`^\s*:{3,}\s*$`)
+	fenceRe    = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*([\\w-]*)([^`]*)$")
+	codeSpanRe = regexp.MustCompile("``[^`]*``|`[^`\n]*`")
+	inlineRe   = regexp.MustCompile(`:([a-z][a-z0-9-]*)\[([^\]\n]*)\](\{[^}\n]*\})?`)
 )
 
 // builder turns one slide's Ornadoc source into a slide.
@@ -73,10 +84,13 @@ type builder struct {
 	s    *slide
 	o    core.Options
 	meta map[string]string
+	// front is the deck's front matter, draw makes pictures of blocks (nil: text only).
+	front string
+	draw  Draw
 }
 
-func buildSlide(src string, o core.Options, meta map[string]string) (*slide, error) {
-	b := &builder{s: &slide{}, o: o, meta: meta}
+func buildSlide(src string, o core.Options, meta map[string]string, front string, draw Draw) (*slide, error) {
+	b := &builder{s: &slide{}, o: o, meta: meta, front: front, draw: draw}
 	if err := b.source(src, false); err != nil {
 		return nil, err
 	}
@@ -112,7 +126,9 @@ func (b *builder) source(src string, center bool) error {
 				b.note("["+lang+": see the HTML or PDF version]", false)
 			case "mermaid", "math", "chart":
 				flush()
-				b.code(body)
+				if lang != "mermaid" || !b.drawn(lang, lines[i:min(end+1, len(lines))], cmp.Or(b.inline(attrs["title"]), "Diagram")) {
+					b.code(body)
+				}
 			default:
 				mdBuf = append(mdBuf, lines[i:min(end+1, len(lines))]...)
 			}
@@ -141,9 +157,13 @@ func (b *builder) source(src string, center bool) error {
 		}
 		end := closingBlock(lines, i+1)
 		body := strings.Join(lines[i+1:end], "\n")
+		block := lines[i:min(end+1, len(lines))]
 		i = end
+		if name == "chart" && b.drawn(name, block, cmp.Or(b.inline(attrs["title"]), "Chart")) {
+			continue // the picture includes the title
+		}
 		if t := attrs["title"]; t != "" {
-			b.add(item{paras: []para{{runs: []run{{text: b.inline(t), bold: true}}, center: center}}})
+			b.add(item{paras: []para{{runs: b.titleRuns(t), center: center}}})
 		}
 		switch name {
 		case "chart":
@@ -192,12 +212,38 @@ func closingBlock(lines []string, start int) int {
 func (b *builder) inline(s string) string {
 	s = inlineRe.ReplaceAllStringFunc(s, func(m string) string {
 		p := inlineRe.FindStringSubmatch(m)
+		if !core.IsInline(p[1]) {
+			return m // "arr:a[0]" is text
+		}
 		if p[1] == "icon" {
-			return ""
+			if e, ok := definition.Github().Get(p[2]); ok && e.IsUnicode() {
+				return string(e.Unicode)
+			}
 		}
 		return p[2]
 	})
 	return core.ExpandVars(s, b.meta)
+}
+
+// inlineLine is inline for a line of Markdown: `code` stays as written.
+func (b *builder) inlineLine(l string) string {
+	var out strings.Builder
+	last := 0
+	for _, m := range codeSpanRe.FindAllStringIndex(l, -1) {
+		out.WriteString(b.inline(l[last:m[0]]) + l[m[0]:m[1]])
+		last = m[1]
+	}
+	return out.String() + b.inline(l[last:])
+}
+
+// titleRuns is a block's title, one line of Markdown, in bold.
+func (b *builder) titleRuns(t string) []run {
+	source := []byte(b.inlineLine(t))
+	n := md.Parser().Parse(text.NewReader(source)).FirstChild()
+	if n == nil || n.Kind() != ast.KindParagraph || n.NextSibling() != nil {
+		return []run{{text: string(source), bold: true}}
+	}
+	return b.runs(n, source, run{bold: true})
 }
 
 func (b *builder) add(it item) {
@@ -208,6 +254,24 @@ func (b *builder) add(it item) {
 // note adds a line of italic text.
 func (b *builder) note(text string, center bool) {
 	b.add(item{paras: []para{{runs: []run{{text: text, italic: true}}, center: center}}})
+}
+
+// drawn adds a picture of a block, given its source lines, and reports whether it could.
+func (b *builder) drawn(name string, block []string, alt string) bool {
+	if b.draw == nil {
+		return false
+	}
+	data, err := b.draw(name, []byte(b.front+"\n"+strings.Join(block, "\n")+"\n"))
+	if err != nil {
+		return false // Draw's owner reports it; the block is exported as text
+	}
+	p := decodePicture(data, "png")
+	if p == nil {
+		return false
+	}
+	p.alt, p.drawn = alt, true
+	b.add(item{pic: p})
+	return true
 }
 
 func (b *builder) code(body string) {
@@ -291,62 +355,77 @@ func (b *builder) markdown(src string, center bool) {
 			cur = nil
 		}
 	}
-	var walkList func(n ast.Node, level int)
-	walkList = func(n ast.Node, level int) {
-		list := n.(*ast.List)
-		for li := n.FirstChild(); li != nil; li = li.NextSibling() {
-			for c := li.FirstChild(); c != nil; c = c.NextSibling() {
-				switch c.Kind() {
-				case ast.KindList:
-					walkList(c, level+1)
-				default:
-					cur = append(cur, para{runs: b.runs(c, source, run{}), level: level, bullet: !list.IsOrdered(), number: list.IsOrdered(), center: center})
-				}
+	// blocks adds what is inside parent. like gives its paragraphs their level
+	// and style; a bullet or number is for the first one only.
+	var blocks func(parent ast.Node, like para)
+	list := func(l *ast.List, like para) {
+		num := max(l.Start, 1)
+		start := num
+		for li := l.FirstChild(); li != nil; li = li.NextSibling() {
+			blocks(li, para{level: like.level + 1, bullet: !l.IsOrdered(), number: l.IsOrdered(), start: start, center: like.center, italic: like.italic})
+			num++
+			if c := li.FirstChild(); c != nil && c.NextSibling() != nil {
+				start = num // PowerPoint may count afresh after paragraphs of another kind
 			}
 		}
 	}
-	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
-		switch n.Kind() {
-		case ast.KindHeading:
-			h := n.(*ast.Heading)
-			if b.s.title == nil && !b.s.hasContent && h.Level <= 2 {
-				b.s.title = b.runs(n, source, run{})
-				b.s.big = h.Level == 1
-				continue
-			}
-			cur = append(cur, para{runs: b.runs(n, source, run{bold: true}), bold: true, center: center})
-		case ast.KindParagraph, ast.KindTextBlock:
-			if pic := b.onlyImage(n, source); pic != nil {
+	blocks = func(parent ast.Node, like para) {
+		put := func(p para, runs []run) {
+			p.runs = runs
+			cur = append(cur, p)
+			like.bullet, like.number = false, false
+		}
+		for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
+			switch n.Kind() {
+			case ast.KindHeading:
+				h := n.(*ast.Heading)
+				if parent == doc && b.s.title == nil && !b.s.hasContent && h.Level <= 2 {
+					b.s.title = b.runs(n, source, run{})
+					b.s.big = h.Level == 1
+					continue
+				}
+				p := like
+				p.bold = true
+				put(p, b.runs(n, source, run{bold: true, italic: like.italic}))
+			case ast.KindParagraph, ast.KindTextBlock:
+				if parent == doc {
+					if pic := b.onlyImage(n, source); pic != nil {
+						flush()
+						b.add(item{pic: pic})
+						continue
+					}
+				}
+				put(like, b.runs(n, source, run{italic: like.italic}))
+			case ast.KindList:
+				list(n.(*ast.List), like)
+			case ast.KindBlockquote:
+				quote := like
+				quote.italic = true
+				blocks(n, quote)
+				like.bullet, like.number = false, false
+			case ast.KindFencedCodeBlock, ast.KindCodeBlock:
+				lines := n.Lines()
+				for i := 0; i < lines.Len(); i++ {
+					seg := lines.At(i)
+					p := like
+					p.mono, p.center = true, false
+					put(p, []run{{text: strings.TrimRight(string(seg.Value(source)), "\n"), mono: true}})
+				}
+			case extast.KindTable:
 				flush()
-				b.add(item{pic: pic})
-				continue
-			}
-			cur = append(cur, para{runs: b.runs(n, source, run{}), center: center})
-		case ast.KindList:
-			walkList(n, 1)
-		case ast.KindBlockquote:
-			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-				cur = append(cur, para{runs: b.runs(c, source, run{italic: true}), italic: true, center: center})
-			}
-		case ast.KindFencedCodeBlock, ast.KindCodeBlock:
-			lines := n.Lines()
-			for i := 0; i < lines.Len(); i++ {
-				seg := lines.At(i)
-				cur = append(cur, para{runs: []run{{text: strings.TrimRight(string(seg.Value(source)), "\n"), mono: true}}, mono: true})
-			}
-		case extast.KindTable:
-			flush()
-			var rows [][]string
-			for r := n.FirstChild(); r != nil; r = r.NextSibling() {
-				var row []string
-				for c := r.FirstChild(); c != nil; c = c.NextSibling() {
-					row = append(row, plain(b.runs(c, source, run{})))
+				var rows [][]string
+				for r := n.FirstChild(); r != nil; r = r.NextSibling() {
+					var row []string
+					for c := r.FirstChild(); c != nil; c = c.NextSibling() {
+						row = append(row, plain(b.runs(c, source, run{})))
+					}
+					rows = append(rows, row)
 				}
-				rows = append(rows, row)
+				b.add(item{tbl: limitTable(rows)})
 			}
-			b.add(item{tbl: limitTable(rows)})
 		}
 	}
+	blocks(doc, para{center: center})
 	flush()
 }
 
@@ -377,6 +456,20 @@ func (b *builder) runs(n ast.Node, source []byte, f run) []run {
 				for i := 0; i < x.Segments.Len(); i++ {
 					seg := x.Segments.At(i)
 					r.text += string(seg.Value(source))
+				}
+				out = append(out, r)
+			case *extast.TaskCheckBox:
+				r := f
+				r.text = "☐ "
+				if x.IsChecked {
+					r.text = "☑ "
+				}
+				out = append(out, r)
+			case *emojiast.Emoji:
+				r := f
+				r.text = ":" + string(x.ShortName) + ":"
+				if x.Value.IsUnicode() {
+					r.text = string(x.Value.Unicode)
 				}
 				out = append(out, r)
 			case *ast.String:
@@ -421,6 +514,24 @@ func (b *builder) runs(n ast.Node, source []byte, f run) []run {
 		}
 	}
 	walk(n, f)
+	return joinRuns(out)
+}
+
+// joinRuns merges neighbors that look the same: the parser splits text at spaces.
+func joinRuns(rs []run) []run {
+	var out []run
+	for _, r := range rs {
+		if n := len(out); n > 0 {
+			prev := out[n-1]
+			joined := r
+			joined.text = prev.text
+			if joined == prev {
+				out[n-1].text += r.text
+				continue
+			}
+		}
+		out = append(out, r)
+	}
 	return out
 }
 
@@ -464,7 +575,7 @@ func (b *builder) inlineOutsideCode(src string) string {
 	inFence := ""
 	for i, l := range lines {
 		if inFence = core.Fence(l, inFence); inFence == "" {
-			lines[i] = b.inline(l)
+			lines[i] = b.inlineLine(l)
 		}
 	}
 	return strings.Join(lines, "\n")

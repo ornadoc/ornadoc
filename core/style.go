@@ -34,12 +34,15 @@ func RegisterPlain(names ...string) {
 }
 
 // ImageURL accepts `hero.jpg`, `url(hero.jpg)` or `url("hero.jpg")`.
-func ImageURL(v string) (string, error) {
+func ImageURL(v string) (string, error) { return CSSURL(imagePath(v)) }
+
+// imagePath is the address in a value ImageURL accepts.
+func imagePath(v string) string {
 	v = strings.TrimSpace(v)
 	if strings.HasPrefix(strings.ToLower(v), "url(") && strings.HasSuffix(v, ")") {
 		v = strings.Trim(v[4:len(v)-1], `"' `)
 	}
-	return CSSURL(v)
+	return v
 }
 
 // Style builds a validated style="" attribute from attrs, skipping the block's
@@ -120,13 +123,16 @@ func CSSURL(v string) (string, error) {
 }
 
 // SafeLink checks a link or image path from a document: relative paths,
-// /root paths and http(s) are allowed (mailto too, when mail is true).
+// /root paths and http(s) are allowed (mailto and tel too, when mail is true).
 // javascript:, data: and other schemes are rejected.
 func SafeLink(u string, mail bool) error {
-	lower := strings.ToLower(strings.TrimSpace(u))
-	if !strings.Contains(lower, ":") || strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") ||
-		mail && strings.HasPrefix(lower, "mailto:") {
+	switch scheme(u) {
+	case "", "http", "https":
 		return nil
+	case "mailto", "tel":
+		if mail {
+			return nil
+		}
 	}
 	return fmt.Errorf("unsafe link %q", u)
 }
