@@ -430,70 +430,136 @@ func Check(root string, w io.Writer) (int, error) {
 	}
 	failed := 0
 	results := renderPages(root, rels, routes, true)
-	drafts := draftPages(results)
+	pages := pageResults(results)
 	for _, r := range results {
 		if r.err != nil {
 			failed++
 			fmt.Fprintf(w, "FAIL %s: %v\n", filepath.Join(root, r.rel), r.err)
 			continue
 		}
-		fmt.Fprintf(w, "ok   %s\n", filepath.Join(root, r.rel))
-		warnMissing(w, filepath.Join(root, r.rel), r.res, drafts)
+		name := filepath.Join(root, r.rel)
+		found := lintSite(name, r.res, pages)
+		if len(found.Errors) > 0 {
+			failed++
+		}
+		found.Print(w, name)
 	}
 	return failed, nil
 }
 
-// draftPages is the source paths of the draft: true pages.
-func draftPages(results []rendered) map[string]bool {
-	drafts := map[string]bool{}
+// pageResults is the pages that rendered, by source path.
+func pageResults(results []rendered) map[string]*core.Result {
+	pages := map[string]*core.Result{}
 	for _, r := range results {
-		if r.err == nil && r.res.Meta["draft"] == "true" {
-			drafts[filepath.ToSlash(r.rel)] = true
+		if r.err == nil {
+			pages[filepath.ToSlash(r.rel)] = r.res
 		}
 	}
-	return drafts
+	return pages
 }
 
-// warnMissing reports a page's links to pages that do not exist or, unless it
-// is a draft itself, are drafts, and its missing images.
-func warnMissing(w io.Writer, name string, res *core.Result, drafts map[string]bool) {
+func isDraft(r *core.Result) bool { return r != nil && r.Meta["draft"] == "true" }
+
+// Findings are the mistakes on a page that rendered. Its lint: settings say
+// which of them are errors.
+type Findings struct{ Warnings, Errors []string }
+
+// add files msg under the lint: key; "" is for what is always a warning.
+// Drafts are not finished: they only get warnings.
+func (f *Findings) add(res *core.Result, key, msg string) {
+	if key != "" && res.Meta["lint."+key] == "error" && !isDraft(res) {
+		f.Errors = append(f.Errors, msg)
+		return
+	}
+	f.Warnings = append(f.Warnings, msg)
+}
+
+// lintSite is Lint and the page's links to pages, or places on them, that do
+// not exist or, unless it is a draft itself, are drafts.
+func lintSite(name string, res *core.Result, pages map[string]*core.Result) Findings {
+	var f Findings
 	for _, link := range res.Missing {
-		fmt.Fprintf(w, "warn %s: link to %s, which is not a page of the site\n", name, link)
+		f.add(res, "broken-links", fmt.Sprintf("%s: link to %s, which is not a page of the site", name, link))
 	}
 	for _, page := range res.Linked {
-		if drafts[page] && res.Meta["draft"] != "true" {
-			fmt.Fprintf(w, "warn %s: link to /%s, which is a draft\n", name, page)
+		if isDraft(pages[page]) && !isDraft(res) {
+			f.add(res, "broken-links", fmt.Sprintf("%s: link to /%s, which is a draft", name, page))
 		}
 	}
-	WarnFiles(w, name, res)
+	own := Lint(name, res)
+	f = Findings{slices.Concat(f.Warnings, own.Warnings), slices.Concat(f.Errors, own.Errors)}
+	seen := map[core.PageLink]bool{}
+	for _, l := range res.Anchored {
+		if seen[l] {
+			continue
+		}
+		seen[l] = true
+		if p := pages[l.Page]; p != nil && !p.HasAnchor(l.Link) { // nil: it failed to render, which is reported
+			f.add(res, "broken-anchors", fmt.Sprintf("%s: link to %s, but that page has no heading or id with that name", name, l.Link))
+		}
+	}
+	return f
 }
 
-// WarnFiles reports a page's images that do not exist or that it may not use.
-func WarnFiles(w io.Writer, name string, res *core.Result) {
-	for _, f := range res.MissingFiles {
-		fmt.Fprintf(w, "warn %s: image %s was not found, or is outside the folder\n", name, f)
+// Lint finds a page's images that do not exist or that it may not use, and
+// its links to a place on the page that is not there.
+func Lint(name string, res *core.Result) Findings {
+	var f Findings
+	for _, file := range res.MissingFiles {
+		f.add(res, "", fmt.Sprintf("%s: image %s was not found, or is outside the folder", name, file))
+	}
+	for _, link := range res.MissingAnchors {
+		f.add(res, "broken-anchors", fmt.Sprintf("%s: link to %s, but the page has no heading or id with that name", name, link))
+	}
+	return f
+}
+
+// Print reports a page as orna check does: ok or its errors, then its warnings.
+func (f Findings) Print(w io.Writer, name string) {
+	if len(f.Errors) == 0 {
+		fmt.Fprintf(w, "ok   %s\n", name)
+	}
+	for _, msg := range f.Errors {
+		fmt.Fprintln(w, "FAIL", msg)
+	}
+	for _, msg := range f.Warnings {
+		fmt.Fprintln(w, "warn", msg)
 	}
 }
 
-// Build renders the site in src into out. Every page must render: errors
-// from all pages are reported together and nothing is written on failure.
+// Report is what a site build did.
+type Report struct {
+	Files    int // pages and copied files written; 0 if the build failed
+	Warnings []string
+}
+
+// Build is BuildReport for builds that go on with warnings.
+func Build(src, out string, w io.Writer) error {
+	_, err := BuildReport(src, out, false, w)
+	return err
+}
+
+// BuildReport renders the site in src into out, and logs to w. Every page must
+// render: errors from all pages are reported together and nothing is written on
+// failure. With strict, warnings are a failure too.
 // Files an earlier build of src wrote that are gone now are removed from out.
 // Pages render concurrently, so plugin commands may run at the same time.
-func Build(src, out string, w io.Writer) error {
+func BuildReport(src, out string, strict bool, w io.Writer) (Report, error) {
+	var report Report
 	src, err := filepath.Abs(src)
 	if err != nil {
-		return err
+		return report, err
 	}
 	out, err = filepath.Abs(out)
 	if err != nil {
-		return err
+		return report, err
 	}
 	if out == src || strings.HasPrefix(src, out+string(filepath.Separator)) {
-		return fmt.Errorf("output %s must not be the source folder or contain it", out)
+		return report, fmt.Errorf("output %s must not be the source folder or contain it", out)
 	}
 	routes, err := LoadRoutes(src)
 	if err != nil {
-		return err
+		return report, err
 	}
 	var pages, copies []string
 	err = walk(src, out, func(rel string) error {
@@ -505,24 +571,31 @@ func Build(src, out string, w io.Writer) error {
 		return nil
 	})
 	if err != nil {
-		return err
+		return report, err
 	}
 	files := map[string][]byte{} // output path -> content
 	entries := make([]Entry, 0, len(pages))
 	var errs []error
 	var drafts []string // where drafts would be: an earlier build may have published them
 	results := renderPages(src, pages, routes, true)
-	isDraft := draftPages(results)
+	byPath := pageResults(results)
 	for _, r := range results {
 		switch {
 		case r.clash:
 			errs = append(errs, r.err)
 		case r.err != nil:
 			errs = append(errs, fmt.Errorf("%s: %w", r.rel, r.err))
-		case r.res.Meta["draft"] == "true": // rendered all the same, so a broken draft still fails the build
+		case isDraft(r.res): // rendered all the same, so a broken draft still fails the build
 			drafts = append(drafts, filepath.FromSlash(File(routes[filepath.ToSlash(r.rel)])))
 		default:
-			warnMissing(w, r.rel, r.res, isDraft)
+			found := lintSite(r.rel, r.res, byPath)
+			for _, msg := range found.Warnings {
+				report.Warnings = append(report.Warnings, msg)
+				fmt.Fprintln(w, "warn", msg)
+			}
+			for _, msg := range found.Errors {
+				errs = append(errs, errors.New(msg))
+			}
 			url := routes[filepath.ToSlash(r.rel)]
 			files[filepath.FromSlash(File(url))] = r.res.HTML
 			for name, js := range r.res.Scripts {
@@ -536,17 +609,20 @@ func Build(src, out string, w io.Writer) error {
 		}
 	}
 	if len(errs) > 0 {
-		return errors.Join(errs...)
+		return report, errors.Join(errs...)
+	}
+	if n := len(report.Warnings); strict && n > 0 {
+		return report, StrictError(n)
 	}
 	files[filepath.Join("_orna", "search-index.js")] = []byte(SearchScript(entries))
 	for _, rel := range copies {
 		if _, ok := files[rel]; ok {
-			return fmt.Errorf("%s would replace a file the build generates: rename it", rel)
+			return report, fmt.Errorf("%s would replace a file the build generates: rename it", rel)
 		}
 	}
 	written := slices.Concat(slices.Collect(maps.Keys(files)), copies)
 	if err := syncManifest(src, out, written, drafts); err != nil {
-		return err
+		return report, err
 	}
 	writeErrs := make([]error, len(written))
 	inParallel(len(written), func(i int) {
@@ -560,14 +636,23 @@ func Build(src, out string, w io.Writer) error {
 		}
 	})
 	if err := errors.Join(writeErrs...); err != nil {
-		return err
+		return report, err
 	}
 	fmt.Fprintf(w, "built %d pages, copied %d files into %s", len(pages)-len(drafts), len(copies), out)
 	if len(drafts) > 0 {
 		fmt.Fprintf(w, " (%d drafts left out)", len(drafts))
 	}
 	fmt.Fprintln(w)
-	return nil
+	report.Files = len(pages) - len(drafts) + len(copies)
+	return report, nil
+}
+
+// StrictError is why a strict build with n warnings wrote nothing.
+func StrictError(n int) error {
+	if n == 1 {
+		return errors.New("1 warning in a strict build: nothing was written")
+	}
+	return fmt.Errorf("%d warnings in a strict build: nothing was written", n)
 }
 
 // inParallel calls fn(0) to fn(n-1), at most GOMAXPROCS at a time, and waits

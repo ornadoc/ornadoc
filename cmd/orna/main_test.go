@@ -96,7 +96,7 @@ func TestBuildPPTX(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "deck.pptx")
-	if err := build(deck, out, "", "", false); err != nil {
+	if err := build(deck, buildOptions{out: out}, newReport(io.Discard)); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(out); err != nil || !bytes.HasPrefix(data, []byte("PK")) {
@@ -106,7 +106,7 @@ func TestBuildPPTX(t *testing.T) {
 	if err := os.WriteFile(doc, []byte("# Not a deck\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := build(doc, filepath.Join(dir, "doc.pptx"), "", "", false); err == nil || !strings.Contains(err.Error(), "layout: slides") {
+	if err := build(doc, buildOptions{out: filepath.Join(dir, "doc.pptx")}, newReport(io.Discard)); err == nil || !strings.Contains(err.Error(), "layout: slides") {
 		t.Errorf("want layout error, got %v", err)
 	}
 }

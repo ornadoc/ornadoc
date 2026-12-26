@@ -2,7 +2,6 @@ package main
 
 import (
 	"archive/zip"
-	"bytes"
 	"io"
 	"path/filepath"
 	"strings"
@@ -15,8 +14,8 @@ import (
 func TestDrawerWarnsOnce(t *testing.T) {
 	t.Setenv("ORNA_CONFIG", "")
 	t.Setenv("ORNA_CHROME", "/nonexistent/chrome")
-	var log bytes.Buffer
-	draw := drawer(ornadoc.Options{Dir: t.TempDir()}, &log)
+	log := newReport(io.Discard)
+	draw := drawer(ornadoc.Options{Dir: t.TempDir()}, log)
 	for range 2 {
 		for _, block := range []string{"mermaid", "chart"} {
 			if _, err := draw(block, []byte("---\nlayout: slides\n---\n::: chart bar\nA: 1\n:::\n")); err == nil {
@@ -24,7 +23,7 @@ func TestDrawerWarnsOnce(t *testing.T) {
 			}
 		}
 	}
-	if s := log.String(); strings.Count(s, "warning:") != 2 || !strings.Contains(s, "orna plugin add") || !strings.Contains(s, "/nonexistent/chrome") {
+	if s := strings.Join(log.Warnings, "\n"); len(log.Warnings) != 2 || !strings.Contains(s, "orna plugin add") || !strings.Contains(s, "/nonexistent/chrome") {
 		t.Errorf("want one warning each for the plugin and Chrome:\n%s", s)
 	}
 }
@@ -35,8 +34,8 @@ func TestDrawerGoesOnAfterABadBlock(t *testing.T) {
 		t.Skip("-short")
 	}
 	t.Setenv("ORNA_CONFIG", "")
-	var log bytes.Buffer
-	draw := drawer(ornadoc.Options{Dir: t.TempDir()}, &log)
+	log := newReport(io.Discard)
+	draw := drawer(ornadoc.Options{Dir: t.TempDir()}, log)
 	front := "---\nlayout: slides\n---\n"
 	if _, err := draw("chart", []byte(front+"::: chart bar\nQ1: 1\n:::\n")); err != nil {
 		t.Skip("no working Chrome:", err)
@@ -59,7 +58,7 @@ func TestExactAndEditablePPTX(t *testing.T) {
 	deck := write(t, dir, "deck.orna", "---\nlayout: slides\n---\n# One :rocket:\n")
 	out := filepath.Join(dir, "deck.pptx")
 	slide := func(editable bool) string {
-		if err := build(deck, out, "", "", editable); err != nil {
+		if err := build(deck, buildOptions{out: out, editable: editable}, newReport(io.Discard)); err != nil {
 			t.Fatal(err)
 		}
 		z, err := zip.OpenReader(out)

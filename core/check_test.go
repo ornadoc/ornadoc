@@ -11,16 +11,19 @@ import (
 func TestUnknownSettingsFail(t *testing.T) {
 	t.Setenv("ORNA_CONFIG", "")
 	for in, want := range map[string]string{
-		"seo:\n  descripton: x": "seo: unknown key descripton",
-		"website:\n  bogus: 1":  "website: unknown key bogus",
-		"layout: slidez":        "layout: must be slides",
+		"seo:\n  descripton: x":        "seo: unknown key descripton",
+		"website:\n  bogus: 1":         "website: unknown key bogus",
+		"layout: slidez":               "layout: must be slides",
+		"lint:\n  broken: warn":        "lint: unknown key broken",
+		"lint:\n  broken-links: fatal": "lint broken-links: must be warn or error",
 	} {
 		if _, err := Render([]byte("---\n" + in + "\n---\n")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got %v, want %q", in, err, want)
 		}
 	}
 	ok := "layout:\nseo:\n  description: d\n  keywords: k\n  author: a\n  image: i.png\n  url: https://a.test/\n  lang: en\n  robots: noindex\n" +
-		"website:\n  name: n\n  favicon: /f.svg\n  description: d\n  keywords: k\n  author: a\n  image: i.png\n  lang: en\n  robots: noindex\n  url: https://a.test\n  noindex: x/\n  clean-urls: true\n"
+		"website:\n  name: n\n  favicon: /f.svg\n  description: d\n  keywords: k\n  author: a\n  image: i.png\n  lang: en\n  robots: noindex\n  url: https://a.test\n  noindex: x/\n  clean-urls: true\n" +
+		"Lint:\n  Broken-links: error\n  Broken-anchors: warn\n"
 	if _, err := Render([]byte("---\n" + ok + "---\n")); err != nil {
 		t.Errorf("documented keys: %v", err)
 	}

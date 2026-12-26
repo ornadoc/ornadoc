@@ -28,9 +28,9 @@ import (
 // rootKeys are the keys allowed outside a group.
 var rootKeys = map[string]bool{"title": true, "layout": true, "permalink": true, "draft": true}
 
-// groups are the group names; seo:, website: and card: are read as seo.x / website.x / card.x,
+// groups are the group names; seo:, website:, card: and lint: are read as seo.x / website.x / card.x / lint.x,
 // and plugins: as plugins.<name>.<key>, each plugin's own settings.
-var groups = map[string]bool{"theme": true, "pdf": true, "vars": true, "seo": true, "website": true, "card": true, "plugins": true}
+var groups = map[string]bool{"theme": true, "pdf": true, "vars": true, "seo": true, "website": true, "card": true, "plugins": true, "lint": true}
 
 // cardKeys are the card: keys, read by ::: pages for this page's card.
 var cardKeys = map[string]string{"image": "picture on top", "icon": "emoji", "description": "text under the title"}
@@ -54,6 +54,9 @@ var websiteKeys = map[string]string{
 	"author": "seo: default", "image": "seo: default", "lang": "seo: default", "robots": "seo: default",
 	"url": "the site's address", "noindex": "pages to keep out of search results", "clean-urls": "/about/ for /about.html",
 }
+
+// lintKeys are the lint: keys: whether what orna check finds is a warning or an error.
+var lintKeys = map[string]string{"broken-links": "links to pages that are missing or drafts", "broken-anchors": "links to a missing heading or id"}
 
 func normalize(meta map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(meta))
@@ -83,7 +86,11 @@ func normalize(meta map[string]string) (map[string]string, error) {
 			return nil, fmt.Errorf("front matter seo: unknown key %s (%s)", key, keyList(seoKeys))
 		case grouped && group == "website" && websiteKeys[key] == "":
 			return nil, fmt.Errorf("front matter website: unknown key %s (%s)", key, keyList(websiteKeys))
-		case grouped && groups[group]: // vars., seo., website., plugins.
+		case grouped && group == "lint" && lintKeys[key] == "":
+			return nil, fmt.Errorf("front matter lint: unknown key %s (%s)", key, keyList(lintKeys))
+		case grouped && group == "lint" && v != "" && v != "warn" && v != "error":
+			return nil, fmt.Errorf("front matter lint %s: must be warn or error, got %q", key, v)
+		case grouped && groups[group]: // vars., seo., website., plugins., lint.
 			out[k] = v
 		case k == "draft" && v != "true" && v != "false":
 			return nil, fmt.Errorf("front matter draft: must be true or false, got %q", v)

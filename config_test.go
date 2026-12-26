@@ -186,7 +186,8 @@ func TestDefaultConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"theme": "", "pdf": "", // the group lines
+	want := map[string]string{"theme": "", "pdf": "", "lint": "", // the group lines
+		"lint.broken-links": "warn", "lint.broken-anchors": "warn",
 		"theme.name": "light", "theme.max-width": "820px", "pdf.size": "A4", "pdf.margin": "16mm 18mm",
 		"theme.background-size": "cover", "theme.background-position": "center", "theme.background-repeat": "no-repeat", "theme.background-attachment": "fixed",
 		"theme.font-family": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"}

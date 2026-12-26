@@ -1,0 +1,250 @@
+package main
+
+import (
+	"cmp"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/ornadoc/ornadoc"
+	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/pptx"
+	"github.com/ornadoc/ornadoc/site"
+)
+
+// buildOptions are the flags of orna build.
+type buildOptions struct {
+	out, format      string // -o, -format
+	base, root       string
+	editable, strict bool
+}
+
+func buildCmd(fs *flag.FlagSet, config, root *string, args []string) error {
+	var o buildOptions
+	const outUsage = "output: .html or .pdf for a document, .pptx for a slide deck, a folder for a site (default dist)"
+	fs.StringVar(&o.out, "o", "", outUsage)
+	fs.StringVar(&o.out, "output", "", outUsage)
+	fs.StringVar(&o.format, "format", "", "output format: html, pdf or pptx (default: the extension of -o, else html)")
+	fs.StringVar(&o.base, "base", "", "with stdin (-): folder that includes, images and src: files resolve from")
+	fs.BoolVar(&o.editable, "editable", false, "with a .pptx output: text and tables to edit in PowerPoint, instead of slides that look exactly like the HTML")
+	fs.BoolVar(&o.strict, "strict", false, "fail on warnings, such as broken links and missing images, and write nothing")
+	asJSON := fs.Bool("json", false, "print a report of the build as JSON on standard output")
+	in := parseOne(fs, args)
+	o.root = *root
+	if *asJSON && in == "-" && o.out == "" {
+		return errors.New("-json and the page would both go to standard output: add -o")
+	}
+	r := newReport(os.Stderr)
+	err := runBuild(in, *config, o, r)
+	if *asJSON {
+		if werr := r.write(os.Stdout, err); werr != nil {
+			return errors.Join(err, werr)
+		}
+	}
+	return err
+}
+
+// runBuild builds the document or folder in, and fills in the report.
+func runBuild(in, config string, o buildOptions, r *report) error {
+	if err := loadPlugins(); err != nil {
+		return err
+	}
+	if err := useConfig(config); err != nil {
+		return err
+	}
+	if !isDir(in) {
+		return build(in, o, r)
+	}
+	if o.editable {
+		return errors.New("-editable is for slide decks, not folders")
+	}
+	if o.format != "" && o.format != "html" {
+		return fmt.Errorf("-format %s: a folder builds a website, which is always html", o.format)
+	}
+	dist := cmp.Or(o.out, "dist")
+	done, err := site.BuildReport(in, dist, o.strict, os.Stderr) // logs its warnings itself
+	r.Files, r.Warnings = done.Files, append(r.Warnings, done.Warnings...)
+	if err != nil {
+		return err
+	}
+	return afterBuild(in, dist)
+}
+
+var formats = []string{"html", "pdf", "pptx"}
+
+// outputFormat is the format to write: -format, else what the extension of out says.
+func outputFormat(format, out string) (string, error) {
+	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(out)), ".")
+	if ext == "htm" {
+		ext = "html"
+	}
+	known := slices.Contains(formats, ext)
+	switch {
+	case format == "" && out == "":
+		return "html", nil
+	case format == "" && !known:
+		return "", fmt.Errorf("unsupported output %q (use .html, .pdf or .pptx)", out)
+	case format == "":
+		return ext, nil
+	case !slices.Contains(formats, format):
+		return "", fmt.Errorf("-format %q: use html, pdf or pptx", format)
+	case known && ext != format:
+		return "", fmt.Errorf("-format %s does not match the output %s", format, out)
+	}
+	return format, nil
+}
+
+// build renders one document, or stdin for "-", to a file or standard output.
+func build(in string, o buildOptions, r *report) error {
+	if o.out != "" && sameFile(in, o.out) {
+		return replacesItself(in)
+	}
+	format, err := outputFormat(o.format, o.out)
+	if err != nil {
+		return err
+	}
+	if o.editable && format != "pptx" {
+		return errors.New("-editable is for PowerPoint files: add -o deck.pptx")
+	}
+	if in == "-" && o.out == "" && format != "html" {
+		return fmt.Errorf("-format %s with standard input: add -o and a file name", format)
+	}
+	if o.out == "" && in != "-" {
+		o.out = strings.TrimSuffix(in, filepath.Ext(in)) + "." + format
+		if sameFile(in, o.out) {
+			return replacesItself(in)
+		}
+	}
+	if format == "pptx" {
+		err = buildPPTX(in, o, r)
+	} else {
+		err = buildPage(in, format, o, r)
+	}
+	if err != nil {
+		return err
+	}
+	r.Files = 1
+	if o.out != "" {
+		fmt.Fprintln(os.Stderr, "wrote", o.out)
+	}
+	return nil
+}
+
+func replacesItself(in string) error {
+	return fmt.Errorf("%s: the output would replace the document itself; pick another file with -o", in)
+}
+
+// buildPage writes a document as HTML or PDF.
+func buildPage(in, format string, o buildOptions, r *report) error {
+	page, err := renderDoc(in, o.base, o.root)
+	if err != nil {
+		return fmt.Errorf("%s: %w", in, err)
+	}
+	if err := r.lint(in, page); err != nil {
+		return err
+	}
+	if err := r.strict(o.strict); err != nil {
+		return err
+	}
+	switch {
+	case format == "pdf":
+		base := filepath.Dir(in)
+		if in == "-" {
+			base = cmp.Or(o.base, ".")
+		}
+		return ornadoc.HTMLToPDFRoot(page.HTML, base, cmp.Or(o.root, base), o.out)
+	case o.out == "":
+		_, err := os.Stdout.Write(page.HTML)
+		return err
+	}
+	return os.WriteFile(o.out, page.HTML, 0o644)
+}
+
+// buildPPTX exports a slide deck as a PowerPoint file: slides that look exactly
+// like the HTML, as pictures, or with editable as text, tables and pictures.
+func buildPPTX(in string, o buildOptions, r *report) error {
+	src, dir, err := readInput(in, o.base)
+	if err != nil {
+		return err
+	}
+	opts := ornadoc.Options{Dir: dir, Root: o.root}
+	if in != "-" {
+		opts.Page = filepath.Base(in) // the page id, for custom.css
+	}
+	page, err := ornadoc.RenderWith(src, opts) // the export skips what it cannot show: report mistakes as check does
+	if err != nil {
+		return fmt.Errorf("%s: %w", in, err)
+	}
+	if err := r.lint(in, page); err != nil {
+		return err
+	}
+	var draw pptx.Draw
+	if o.editable {
+		draw = drawer(opts, r)
+	}
+	data, err := pptx.BuildWith(src, opts, draw)
+	if err != nil {
+		return fmt.Errorf("%s: %w", in, err)
+	}
+	if !o.editable {
+		if exact, err := exactPPTX(src, page, opts); err == nil {
+			data = exact
+		} else {
+			r.warn(fmt.Sprintf("the slides are exported as editable text, which does not look like the HTML: %v", err))
+		}
+	}
+	if err := r.strict(o.strict); err != nil {
+		return err
+	}
+	return os.WriteFile(o.out, data, 0o644)
+}
+
+func exactPPTX(src []byte, r *ornadoc.Result, o ornadoc.Options) ([]byte, error) {
+	base := cmp.Or(o.Dir, ".")
+	w, h := core.SlideSize(r.Meta["page-size"])
+	images, err := ornadoc.DrawSlides(r.HTML, w, h, base, cmp.Or(o.Root, base))
+	if err != nil {
+		return nil, err
+	}
+	return pptx.BuildPictures(src, o, w, h, images)
+}
+
+// drawer draws a deck's charts and diagrams with Chrome. What it cannot draw
+// is exported as text, with a warning in the report.
+func drawer(o ornadoc.Options, r *report) pptx.Draw {
+	base := cmp.Or(o.Dir, ".")
+	noPlugin := errors.New("mermaid diagrams are exported as text: install the mermaid plugin to draw them (orna plugin add https://github.com/ornadoc/plugin-mermaid)")
+	var failed error // Chrome does not work: do not try it for every block
+	warned := false
+	return func(block string, deck []byte) ([]byte, error) {
+		if block == "mermaid" && !core.IsFence(block) {
+			if !warned {
+				warned = true
+				r.warn(noPlugin.Error())
+			}
+			return nil, noPlugin
+		}
+		if failed != nil {
+			return nil, failed
+		}
+		var png []byte
+		page, err := ornadoc.RenderWith(deck, o)
+		if err == nil {
+			png, err = ornadoc.HTMLToPNG(page.HTML, base, cmp.Or(o.Root, base))
+			if err == nil {
+				return png, nil
+			}
+		}
+		if page == nil || errors.Is(err, ornadoc.ErrEmptyDrawing) { // only this block is at fault
+			r.warn(fmt.Sprintf("a %s is exported as text: %v", block, err))
+			return nil, err
+		}
+		failed = err
+		r.warn(fmt.Sprintf("charts and diagrams are exported as text: %v", err))
+		return nil, err
+	}
+}

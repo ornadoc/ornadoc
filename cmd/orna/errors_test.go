@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +18,7 @@ func TestPPTXReportsErrors(t *testing.T) {
 	} {
 		in := write(t, dir, name+".orna", "---\nlayout: slides\n---\n# A\n\n"+body)
 		out := filepath.Join(dir, name+".pptx")
-		if err := build(in, out, "", "", false); err == nil {
+		if err := build(in, buildOptions{out: out}, newReport(io.Discard)); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 		if _, err := os.Stat(out); !os.IsNotExist(err) {

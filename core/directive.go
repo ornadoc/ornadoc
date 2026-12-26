@@ -103,18 +103,21 @@ func assets(used map[string]bool, pick func(Directive) string) []asset {
 
 // Context is passed to directives during rendering.
 type Context struct {
-	md       goldmark.Markdown
-	opts     Options
-	meta     map[string]string
-	used     map[string]bool
-	includes []string        // files being included, to stop cycles
-	included int             // includes rendered so far on this page
-	mdLine   int             // source line of the Markdown being converted, for inline errors
-	ids      map[string]bool // ids set with id: on this page's blocks
-	missing  []string        // links to pages the site does not have
-	linked   []string        // pages of the site this page links to
-	noImage  []string        // images that cannot be read
-	// noteParts counts the parts of the page that may have footnotes, so their ids differ.
+	md        goldmark.Markdown
+	opts      Options
+	meta      map[string]string
+	used      map[string]bool
+	includes  []string        // files being included, to stop cycles
+	included  int             // includes rendered so far on this page
+	mdLine    int             // source line of the Markdown being converted, for inline errors
+	ids       map[string]bool // ids set with id: on this page's blocks
+	missing   []string        // links to pages the site does not have
+	linked    []string        // pages of the site this page links to
+	noImage   []string        // images that cannot be read
+	anchored  []PageLink      // links to an #anchor of another page
+	notes     []*noteScope    // footnotes in reach of the text being rendered, innermost last
+	noteCount int             // footnotes numbered so far on this page
+	// noteParts counts the parts of the page that may have footnotes goldmark handles, so their ids differ.
 	noteParts int
 	work      *work // template budget of the page, shared by its includes
 }
@@ -149,6 +152,10 @@ func (c *Context) Markdown(src string) (string, error) {
 // its <p>. Text that Markdown would make a block (a heading, a list) stays
 // escaped text.
 func (c *Context) Inline(src string) (string, error) {
+	forgetNotes := func() {}
+	if strings.Contains(src, "[^") {
+		forgetNotes = c.saveNotes()
+	}
 	// "<" as an entity: raw HTML in a title shows as text, as it did before.
 	out, err := c.Markdown(strings.ReplaceAll(src, "<", "&lt;"))
 	if err != nil {
@@ -159,15 +166,16 @@ func (c *Context) Inline(src string) (string, error) {
 			return s, nil
 		}
 	}
+	forgetNotes()
 	return html.EscapeString(src), nil
 }
 
 // HeadingText is the text of a Markdown heading, given without its "# ", as
 // readers see it: no markup, no links.
 func (c *Context) HeadingText(src string) string {
-	used := c.used
-	c.used = maps.Clone(used) // only the text is shown: the page needs no script or CSS for it
-	defer func() { c.used = used }()
+	used, notes := c.used, c.notes
+	c.used, c.notes = maps.Clone(used), nil // only the text is shown: the page needs no script, CSS or footnote for it
+	defer func() { c.used, c.notes = used, notes }()
 	out, err := c.Markdown("# " + src)
 	if err != nil {
 		return src // a mistake in another page is reported there

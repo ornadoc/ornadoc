@@ -69,7 +69,9 @@ func HTMLToPDFRoot(page []byte, baseDir, rootDir, pdfPath string) error {
 	if err != nil {
 		return err
 	}
-	return runChrome(page, baseDir, rootDir, out, "--no-pdf-header-footer", "--print-to-pdf="+out)
+	return runChrome(page, baseDir, rootDir, out, "--no-pdf-header-footer",
+		"--generate-pdf-document-outline", // the headings as bookmarks
+		"--print-to-pdf="+out)
 }
 
 // runChrome opens the page in headless Chrome with args, which make it write out.

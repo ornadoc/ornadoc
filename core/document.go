@@ -61,7 +61,13 @@ type Result struct {
 	// MissingFiles are the images (src) that do not exist or are outside Root;
 	// empty without Options.Dir.
 	MissingFiles []string
-	Scripts      map[string]string // site mode or ExternalScripts: "_orna/name.js" -> content
+	// MissingAnchors are the links to a place on this page ("#setup") that is
+	// not there. Anchored are those to a place on another page of the site
+	// (site mode); HasAnchor of that page's Result tells if it is there.
+	MissingAnchors []string
+	Anchored       []PageLink
+	anchors        map[string]bool   // ids on this page
+	Scripts        map[string]string // site mode or ExternalScripts: "_orna/name.js" -> content
 }
 
 func (c *Context) newMarkdown() goldmark.Markdown {
@@ -70,7 +76,8 @@ func (c *Context) newMarkdown() goldmark.Markdown {
 		goldmark.WithExtensions(extension.GFM, extension.NewFootnote(extension.WithFootnoteIDPrefixFunction(c.notePrefix)), extension.Typographer, emoji.Emoji),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID(),
 			parser.WithASTTransformers(util.Prioritized(linkTransformer{c}, 100)),
-			parser.WithInlineParsers(util.Prioritized(&syntaxParser{c: c, trigger: ':'}, 50),
+			parser.WithInlineParsers(util.Prioritized(noteParser{c}, 50),
+				util.Prioritized(&syntaxParser{c: c, trigger: ':'}, 50),
 				util.Prioritized(&syntaxParser{c: c, trigger: '{'}, 50),
 				util.Prioritized(&syntaxParser{c: c, trigger: '$'}, 50))),
 		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(rawRenderer{}, 50),
@@ -80,12 +87,9 @@ func (c *Context) newMarkdown() goldmark.Markdown {
 	)
 }
 
-// notePrefix keeps footnote ids unique: every part of the page numbers its
-// notes from 1. The first part has no prefix.
+// notePrefix keeps the ids of the footnotes goldmark handles unique: it
+// numbers them from 1 in every part of the page (see noteScope for the others).
 func (c *Context) notePrefix(ast.Node) []byte {
-	if c.noteParts < 2 {
-		return nil
-	}
 	return []byte("n" + strconv.Itoa(c.noteParts) + "-")
 }
 
@@ -208,7 +212,8 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 		return nil, err
 	}
 	html = postProcess(html, c)
-	res := &Result{Meta: meta, Missing: c.missing, Linked: c.linked, MissingFiles: c.noImage}
+	res := &Result{Meta: meta, Missing: c.missing, Linked: c.linked, MissingFiles: c.noImage, Anchored: c.anchored, anchors: pageAnchors(html, o.Page)}
+	res.MissingAnchors = missingAnchors(html, res)
 	res.HTML = page.wrap(html, c, res)
 	return res, nil
 }

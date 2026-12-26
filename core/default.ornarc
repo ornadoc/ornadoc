@@ -102,6 +102,15 @@ pdf:
 #   robots: noindex
 #   noindex: examples/, drafts/*.orna   # these pages only: folders, pages or patterns
 
+# --- Checks -------------------------------------------------------------------
+
+# What orna check and orna build do about a mistake: warn, or error to fail.
+lint:
+  # Links to pages of the site that do not exist or are drafts.
+  broken-links: warn
+  # Links to a #heading or id that does not exist.
+  broken-anchors: warn
+
 # --- Plugins ------------------------------------------------------------------
 # Settings for installed plugins, in a group with the plugin's name. A plugin's
 # after-build program gets them as ORNA_OPT_<KEY>, such as ORNA_OPT_ID.

@@ -27,8 +27,11 @@ func check(files []string, root string, w io.Writer) int {
 			fmt.Fprintf(w, "FAIL %s: %v\n", f, err)
 			continue
 		}
-		fmt.Fprintf(w, "ok   %s\n", f)
-		site.WarnFiles(w, f, r)
+		found := site.Lint(f, r)
+		if len(found.Errors) > 0 {
+			failed++
+		}
+		found.Print(w, f)
 	}
 	return failed
 }

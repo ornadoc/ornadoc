@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -41,7 +42,7 @@ func TestBuildNeverReplacesItsSource(t *testing.T) {
 	t.Setenv("ORNA_CONFIG", "")
 	src := "---\nlayout: slides\n---\n# Hi\n"
 	doc := write(t, t.TempDir(), "deck.pptx", src)
-	if err := build(doc, doc, "", "", false); err == nil {
+	if err := build(doc, buildOptions{out: doc}, newReport(io.Discard)); err == nil {
 		t.Error("want an error")
 	}
 	if b, _ := os.ReadFile(doc); string(b) != src {

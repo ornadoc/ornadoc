@@ -38,19 +38,19 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 	var out, md strings.Builder
 	mdStart := firstLine
 	inFence := ""
-	var notes map[string]string
-	if strings.Contains(src, "[^") {
-		notes = noteDefs(lines)
+	hasNotes := strings.Contains(src, "[^")
+	if hasNotes {
+		var scope *noteScope
+		scope, lines = takeNotes(lines, firstLine)
+		c.notes = append(c.notes, scope)
+		defer func() { c.notes = c.notes[:len(c.notes)-1] }()
 	}
-	// shortcut: markdown rendered per segment so link refs don't cross ::: blocks, nor footnotes into or out of one, upgrade to a goldmark block extension if users hit it
+	// shortcut: markdown rendered per segment so link refs don't cross ::: blocks, upgrade to a goldmark block extension if users hit it
 	flush := func() error {
 		if md.Len() == 0 {
 			return nil
 		}
 		text := md.String()
-		if len(notes) > 0 && inFence == "" {
-			text = addNotes(text, notes)
-		}
 		if strings.Contains(text, "[^") {
 			c.noteParts++
 		}
@@ -130,6 +130,13 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 	}
 	if err := flush(); err != nil {
 		return "", err
+	}
+	if hasNotes {
+		list, err := c.noteList()
+		if err != nil {
+			return "", err
+		}
+		out.WriteString(list)
 	}
 	return out.String(), nil
 }

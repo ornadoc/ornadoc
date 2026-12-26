@@ -356,6 +356,8 @@ func TestE2EPDF(t *testing.T) {
 	}
 	if b, err := os.ReadFile(out); err != nil || !bytes.HasPrefix(b, []byte("%PDF-")) {
 		t.Fatalf("not a PDF: %v", err)
+	} else if !bytes.Contains(b, []byte("/Outlines")) {
+		t.Error("the PDF has no bookmarks")
 	}
 }
 

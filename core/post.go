@@ -79,6 +79,9 @@ func postProcess(out string, c *Context) string {
 			case page != "" && !slices.Contains(c.linked, page):
 				c.linked = append(c.linked, page)
 			}
+			if page != "" && strings.Contains(link, "#") {
+				c.anchored = append(c.anchored, PageLink{link, page})
+			}
 		})
 	}
 	return out

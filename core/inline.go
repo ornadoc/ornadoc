@@ -93,8 +93,9 @@ func variable(c *Context, line []byte) (string, int, error) {
 // rawNode carries HTML produced by an InlineSyntax (or its error).
 type rawNode struct {
 	ast.BaseInline
-	html string
-	err  error
+	html   string
+	render func() string // instead of html: called when the node is written
+	err    error
 }
 
 // lineOf returns the source line of the reader's position.
@@ -118,6 +119,9 @@ func renderRaw(w util.BufWriter, _ []byte, n ast.Node, entering bool) (ast.WalkS
 		rn := n.(*rawNode)
 		if rn.err != nil {
 			return ast.WalkStop, rn.err
+		}
+		if rn.render != nil {
+			rn.html = rn.render()
 		}
 		_, _ = w.WriteString(rn.html)
 	}
