@@ -15,6 +15,8 @@ func TestRebuildRemovesStaleFiles(t *testing.T) {
 	write(t, src, "gone.orna", "# Gone\n")
 	write(t, src, "later.orna", "# Later\n")
 	write(t, src, "a b.csv", "x")
+	write(t, src, "old/deep/page.orna", "# Old\n")
+	write(t, src, "mixed/page.orna", "# Mixed\n")
 	write(t, out, "CNAME", "example.com")
 	write(t, outside, "keep.html", "mine")
 	build := func() string {
@@ -28,6 +30,9 @@ func TestRebuildRemovesStaleFiles(t *testing.T) {
 	build()
 	os.Remove(filepath.Join(src, "gone.orna"))
 	os.Remove(filepath.Join(src, "a b.csv"))
+	os.RemoveAll(filepath.Join(src, "old"))
+	os.RemoveAll(filepath.Join(src, "mixed"))
+	write(t, out, "mixed/mine.txt", "x")
 	write(t, src, "later.orna", "---\ndraft: true\n---\n# Later\n")
 	// A manifest may be edited: it must not lead outside the output folder.
 	os.Symlink(outside, filepath.Join(out, "link"))
@@ -36,12 +41,13 @@ func TestRebuildRemovesStaleFiles(t *testing.T) {
 	if log := build(); !strings.Contains(log, "warn index.orna: link to gone.orna") {
 		t.Errorf("the broken link is not reported: %s", log)
 	}
-	for _, f := range []string{"gone.html", "later.html", "a b.csv"} {
+	for _, f := range []string{"gone.html", "later.html", "a b.csv", "old", "mixed/page.html"} {
 		if _, err := os.Stat(filepath.Join(out, f)); err == nil {
 			t.Errorf("%s is still published", f)
 		}
 	}
 	read(t, filepath.Join(out, "CNAME"))
+	read(t, filepath.Join(out, "mixed", "mine.txt"))
 	read(t, filepath.Join(out, "index.html"))
 	read(t, filepath.Join(outside, "keep.html"))
 }

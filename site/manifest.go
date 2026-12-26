@@ -23,7 +23,8 @@ func siteKey(src string) string {
 }
 
 // syncManifest deletes from out the files an earlier build of src wrote that
-// are not in written, and the pages in drafts, then records written.
+// are not in written, the pages in drafts and the folders this leaves empty,
+// then records written.
 func syncManifest(src, out string, written, drafts []string) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
@@ -51,6 +52,11 @@ func syncManifest(src, out string, written, drafts []string) error {
 		}
 		if err := root.Remove(rel); err != nil {
 			return err
+		}
+		for dir := filepath.Dir(rel); dir != "."; dir = filepath.Dir(dir) {
+			if st, err := root.Lstat(dir); err != nil || !st.IsDir() || root.Remove(dir) != nil {
+				break // not a folder of ours, or not empty
+			}
 		}
 	}
 	var b strings.Builder
