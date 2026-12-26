@@ -111,6 +111,13 @@ lint:
   # Links to a #heading or id that does not exist.
   broken-anchors: warn
 
+# --- Building a website -------------------------------------------------------
+
+build:
+  # Render only the pages that changed since the last orna build of the folder,
+  # or whose includes, data files or links did. false: render every page.
+  incremental-build: true
+
 # --- Plugins ------------------------------------------------------------------
 # Settings for installed plugins, in a group with the plugin's name. A plugin's
 # after-build program gets them as ORNA_OPT_<KEY>, such as ORNA_OPT_ID.

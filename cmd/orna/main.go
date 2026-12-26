@@ -24,7 +24,8 @@ Usage:
   orna build <deck.orna> -o deck.pptx [-editable]   PowerPoint (Google Slides) that looks like the HTML;
                                                   -editable: text and tables to edit, a simpler look
   orna build - [-base dir] [-o out.html|out.pdf]  read stdin; -base resolves includes/images
-  orna build <folder> [-o dist]                   build a website from a folder
+  orna build <folder> [-o dist] [-rebuild-all]    build a website from a folder; the next builds render
+                                                  only the pages that changed, or all with -rebuild-all
   orna build ... [-strict] [-json] [-format html|pdf|pptx]
                                                   -strict: fail on warnings, writing nothing;
                                                   -json: print a report of the build;

@@ -60,6 +60,7 @@ func renderPages(ctx *core.Context, b *core.Block) (string, error) {
 		}
 		perPage = n
 	}
+	ctx.NoCache()                         // a new file in the folder is a new card
 	entries, err := os.ReadDir(ctx.Dir()) // sorted by file name
 	if err != nil {
 		return "", err

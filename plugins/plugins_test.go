@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ornadoc/ornadoc"
+	"github.com/ornadoc/ornadoc/core"
 	"github.com/ornadoc/ornadoc/plugins"
 )
 
@@ -71,6 +72,22 @@ blocks:
 	if html := render(t, "::: pshout\nhello\n:::\n"); !strings.Contains(html, "BODY") || !strings.Contains(html, "HELLO") {
 		t.Errorf("command output not rendered: %s", html)
 	}
+
+	// A command may read anything, so incremental builds always render its page; a template's page can be kept.
+	for src, untracked := range map[string]bool{"::: pshout\nx\n:::\n": true, "::: pnote big title:Hi\nx\n:::\n": false} {
+		if r, err := core.RenderWith([]byte(src), core.Options{}); err != nil || r.Deps.Untracked != untracked {
+			t.Errorf("%q: untracked is not %v (%v)", src, untracked, err)
+		}
+	}
+	before, err := plugins.Fingerprint(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugin(t, dir, "added", "name: added\nblocks:\n  padded: {template: x}\n")
+	if after, err := plugins.Fingerprint(dir); err != nil || after == before {
+		t.Errorf("a new plugin must change the fingerprint (%v)", err)
+	}
+	os.RemoveAll(filepath.Join(dir, "added"))
 
 	// Shell scripts get the options and folders in the environment.
 	site := t.TempDir()

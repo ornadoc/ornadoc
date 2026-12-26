@@ -36,7 +36,7 @@ func hookHead(o Options) (string, error) {
 	}
 	var out strings.Builder
 	head, last := b.String(), 0
-	rewrite := func(s string) { out.WriteString(rewriteLinks(s, o, func(string, string) {})) }
+	rewrite := func(s string) { out.WriteString(rewriteLinks(s, o, &Deps{}, func(string, string) {})) }
 	for _, m := range scriptRe.FindAllStringSubmatchIndex(head, -1) {
 		rewrite(head[last:m[2]])
 		out.WriteString(head[m[2]:m[3]])

@@ -68,11 +68,11 @@ func postProcess(out string, c *Context) string {
 		})
 	}
 	if c.opts.Dir != "" && strings.Contains(out, `src="`) {
-		c.noImage = missingFiles(out, c.opts)
+		c.noImage = missingFiles(out, c.opts, &c.deps)
 	}
 	if c.opts.Site {
 		out = rewriteImages(out, c.opts)
-		out = rewriteLinks(out, c.opts, func(link, page string) {
+		out = rewriteLinks(out, c.opts, &c.deps, func(link, page string) {
 			switch {
 			case page == "" && !slices.Contains(c.missing, link):
 				c.missing = append(c.missing, link)
@@ -89,7 +89,7 @@ func postProcess(out string, c *Context) string {
 
 // missingFiles returns the src="..." files of a page that do not exist in
 // o.Root. os.Root also refuses the ones outside it, symlinks included.
-func missingFiles(out string, o Options) []string {
+func missingFiles(out string, o Options, deps *Deps) []string {
 	root, err := os.OpenRoot(o.Root)
 	if err != nil {
 		return nil // the document came from elsewhere: nothing to compare with
@@ -114,7 +114,9 @@ func missingFiles(out string, o Options) []string {
 		if strings.HasPrefix(p, "/") {
 			file = filepath.FromSlash(strings.TrimPrefix(path.Clean(p), "/"))
 		}
-		if _, err := root.Stat(file); err != nil && !slices.Contains(missing, name) {
+		_, err := root.Stat(file)
+		deps.image(file, err == nil)
+		if err != nil && !slices.Contains(missing, name) {
 			missing = append(missing, name)
 		}
 		return u
@@ -173,7 +175,7 @@ func buildTOC(hs []heading, depth int, title string) string {
 // (clean URLs, permalink) gets its relative links re-based on the site root.
 // linked is called with each link to a page and that page's source path, "" if
 // the site does not have it.
-func rewriteLinks(out string, o Options, linked func(link, page string)) string {
+func rewriteLinks(out string, o Options, deps *Deps, linked func(link, page string)) string {
 	return eachLink(out, func(attr, v string) string {
 		u := html.UnescapeString(v) // "a&amp;b.md" is the page a&b.md, and &#39; has no #anchor
 		p, tail := u, ""            // tail is the ?query and #anchor
@@ -199,7 +201,7 @@ func rewriteLinks(out string, o Options, linked func(link, page string)) string 
 			}
 			var page string
 			var ok bool
-			if p, page, ok = pageLink(p, path.Clean(target), siteRoot(o), o.Pages); !ok || page != "" {
+			if p, page, ok = pageLink(p, path.Clean(target), siteRoot(o), o.Pages, deps); !ok || page != "" {
 				linked(u, page)
 			}
 		}
@@ -300,7 +302,7 @@ func eachLink(s string, fn func(attr, u string) string) string {
 // pageLink maps the link p, whose source path is target ("docs/index" for a
 // folder link), to the page's URL. page is its source path, if it is in pages;
 // ok is false for a link to a page that is not.
-func pageLink(p, target, root string, pages map[string]string) (link, page string, ok bool) {
+func pageLink(p, target, root string, pages map[string]string, deps *Deps) (link, page string, ok bool) {
 	folder := strings.HasSuffix(p, "/")
 	for _, ext := range []string{".orna", ".md"} {
 		if !folder && !strings.EqualFold(path.Ext(p), ext) {
@@ -311,6 +313,7 @@ func pageLink(p, target, root string, pages map[string]string) (link, page strin
 			key += ext
 		}
 		url, found := pages[key]
+		deps.page(key, pages)
 		if found {
 			page = key
 		}

@@ -58,12 +58,12 @@ func attrValues(s, prefix string) func(yield func(string) bool) {
 func (r *Result) HasAnchor(link string) bool {
 	_, id, _ := strings.Cut(link, "#")
 	id, _, _ = strings.Cut(id, ":~:") // a text to highlight, found by the browser
-	if id == "" || strings.EqualFold(id, "top") || r.anchors[id] {
+	if id == "" || strings.EqualFold(id, "top") || r.Anchors[id] {
 		return true
 	}
 	if n, err := strconv.Atoi(id); err == nil && n > 0 && r.Meta["layout"] == "slides" {
 		return true // a number after the last slide opens the last one
 	}
 	decoded, err := url.PathUnescape(id)
-	return err == nil && r.anchors[decoded]
+	return err == nil && r.Anchors[decoded]
 }

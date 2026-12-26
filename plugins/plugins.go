@@ -23,6 +23,7 @@ package plugins
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -219,6 +220,33 @@ func Load(dir string) error {
 	return nil
 }
 
+// Fingerprint changes when what the plugins in dir add to a page may have
+// changed. The programs they run are not in it: pages that use one are never
+// cached (see core.Context.NoCache), and head commands run in every build.
+func Fingerprint(dir string) (string, error) {
+	ps, err := List(dir)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	enc := json.NewEncoder(h)
+	for _, p := range ps {
+		if err := enc.Encode(p); err != nil {
+			return "", err
+		}
+		for _, k := range p.kinds() {
+			for _, n := range sortedKeys(k.blocks) {
+				js, err := p.scripts(k.blocks[n].JS, true)
+				if err != nil {
+					return "", fmt.Errorf("plugin %s: %w", p.Name, err)
+				}
+				fmt.Fprintf(h, "%d\n%s", len(js), js)
+			}
+		}
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
 // Register adds the plugin's themes and blocks, as Load does for every plugin.
 func (p *Plugin) Register() error {
 	if err := p.register(); err != nil {
@@ -379,6 +407,7 @@ func fill(tpl string, b *core.Block) string {
 // JSON to its stdin and returns what it prints. For shell scripts, the
 // folders and options are also in ORNA_DIR, ORNA_ROOT and ORNA_OPT_<NAME>.
 func (p *Plugin) run(argv []string, b *core.Block, c *core.Context) (string, error) {
+	c.NoCache() // the command may read anything
 	in := Input{Name: b.Name, Args: b.Args, Attrs: b.Attrs, Body: b.Body, Dir: abs(c.Dir()), Root: abs(c.Root())}
 	data, err := json.Marshal(in)
 	if err != nil {

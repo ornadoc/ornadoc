@@ -5,6 +5,8 @@
 package site
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -138,35 +140,39 @@ func Clash(root, rel string, routes Routes) error {
 
 // RenderPage renders one page of the site rooted at root, as preview shows it.
 func RenderPage(root, rel string, routes Routes) (*core.Result, error) {
-	return renderPage(root, rel, routes, false)
+	src, err := readPage(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	return core.RenderWith(src, pageOptions(root, rel, routes, false))
 }
 
 // notFoundURL is the page web servers show for a missing address, at any depth:
 // its links start at the domain's root.
 const notFoundURL = "404.html"
 
-// renderPage renders one page; with publish, ::: pages leaves out drafts. The
-// page is read through os.Root, so a symlink cannot pull in a file from outside the site.
-func renderPage(root, rel string, routes Routes, publish bool) (*core.Result, error) {
+// readPage reads a page through os.Root, so a symlink cannot pull in a file from outside the site.
+func readPage(root, rel string) ([]byte, error) {
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	src, err := r.ReadFile(rel)
-	if err != nil {
-		return nil, err
-	}
+	return r.ReadFile(rel)
+}
+
+// pageOptions are the options to render a page with; with publish, ::: pages leaves out drafts.
+func pageOptions(root, rel string, routes Routes, publish bool) core.Options {
 	page := filepath.ToSlash(rel)
 	siteRoot := strings.Repeat("../", strings.Count(File(routes[page]), "/"))
 	if publish && routes[page] == notFoundURL {
 		siteRoot = "/"
 	}
-	return core.RenderWith(src, core.Options{
+	return core.Options{
 		Dir: filepath.Dir(filepath.Join(root, rel)), Root: root,
 		Site: true, SiteRoot: siteRoot, Page: page, Pages: routes,
 		HideDrafts: publish,
-	})
+	}
 }
 
 // Entry is one page in the search index.
@@ -380,13 +386,19 @@ type rendered struct {
 	entry Entry // the page in the search index, built here so it runs in parallel too
 	err   error
 	clash bool // err is from Clash, not from rendering
+
+	cached    cachedPage // for Cache.keep
+	unchanged bool       // res is from the cache, without HTML and Scripts
 }
 
 // renderPages renders pages concurrently (see inParallel). The results keep the order of rels, so reports and errors are the same on every
 // run. With publish, pages render as orna build writes them: a page published
 // over a file of the site fails (see Clash) and ::: pages leaves out drafts.
-func renderPages(root string, rels []string, routes Routes, publish bool) []rendered {
-	out := make([]rendered, len(rels))
+// Pages that did not change come from cache, unless it is nil; out is the
+// output folder, "" for none.
+func renderPages(root, out string, rels []string, routes Routes, publish bool, cache *Cache) []rendered {
+	results := make([]rendered, len(rels))
+	check := &checker{cache: cache, root: root, out: out, routes: routes, publish: publish}
 	inParallel(len(rels), func(i int) {
 		rel := rels[i]
 		r := rendered{rel: rel}
@@ -394,15 +406,29 @@ func renderPages(root string, rels []string, routes Routes, publish bool) []rend
 			r.err = Clash(root, rel, routes)
 			r.clash = r.err != nil
 		}
+		var src []byte
 		if r.err == nil {
-			r.res, r.err = renderPage(root, rel, routes, publish)
+			src, r.err = readPage(root, rel)
+		}
+		if r.err == nil && cache != nil {
+			if p, ok := check.find(rel, src); ok {
+				r.res, r.entry, r.cached, r.unchanged = p.Res, p.Entry, p, true
+				results[i] = r
+				return
+			}
+		}
+		if r.err == nil {
+			r.res, r.err = core.RenderWith(src, pageOptions(root, rel, routes, publish))
 		}
 		if r.err == nil {
 			r.entry = indexEntry(rel, routes[filepath.ToSlash(rel)], r.res)
+			if cache != nil {
+				r.cached = check.page(src, r)
+			}
 		}
-		out[i] = r
+		results[i] = r
 	})
-	return out
+	return results
 }
 
 // pageFiles lists the pages under root, in walk order, skipping skip.
@@ -429,7 +455,7 @@ func Check(root string, w io.Writer) (int, error) {
 		return 0, err
 	}
 	failed := 0
-	results := renderPages(root, rels, routes, true)
+	results := renderPages(root, "", rels, routes, true, nil)
 	pages := pageResults(results)
 	for _, r := range results {
 		if r.err != nil {
@@ -533,18 +559,27 @@ type Report struct {
 	Warnings []string
 }
 
-// Build is BuildReport for builds that go on with warnings.
+// BuildOptions are the options of BuildReport.
+type BuildOptions struct {
+	Strict bool // warnings are a failure too
+	// Cache makes the build incremental: pages that did not change since the
+	// build that filled it are not rendered. A successful build updates it, for
+	// Cache.Save. nil renders every page.
+	Cache *Cache
+}
+
+// Build is BuildReport for builds that go on with warnings and render every page.
 func Build(src, out string, w io.Writer) error {
-	_, err := BuildReport(src, out, false, w)
+	_, err := BuildReport(src, out, BuildOptions{}, w)
 	return err
 }
 
 // BuildReport renders the site in src into out, and logs to w. Every page must
 // render: errors from all pages are reported together and nothing is written on
-// failure. With strict, warnings are a failure too.
-// Files an earlier build of src wrote that are gone now are removed from out.
+// failure. Files an earlier build of src wrote that are gone now are removed
+// from out, and files whose content stays the same are not written.
 // Pages render concurrently, so plugin commands may run at the same time.
-func BuildReport(src, out string, strict bool, w io.Writer) (Report, error) {
+func BuildReport(src, out string, o BuildOptions, w io.Writer) (Report, error) {
 	var report Report
 	src, err := filepath.Abs(src)
 	if err != nil {
@@ -573,11 +608,12 @@ func BuildReport(src, out string, strict bool, w io.Writer) (Report, error) {
 	if err != nil {
 		return report, err
 	}
-	files := map[string][]byte{} // output path -> content
+	files := map[string][]byte{} // output path -> content, nil for what an earlier build wrote and is the same
 	entries := make([]Entry, 0, len(pages))
 	var errs []error
+	unchanged := 0
 	var drafts []string // where drafts would be: an earlier build may have published them
-	results := renderPages(src, pages, routes, true)
+	results := renderPages(src, out, pages, routes, true, o.Cache)
 	byPath := pageResults(results)
 	for _, r := range results {
 		switch {
@@ -597,21 +633,30 @@ func BuildReport(src, out string, strict bool, w io.Writer) (Report, error) {
 				errs = append(errs, errors.New(msg))
 			}
 			url := routes[filepath.ToSlash(r.rel)]
+			if url != notFoundURL {
+				entries = append(entries, r.entry)
+			}
+			if r.unchanged {
+				unchanged++
+				for name := range r.cached.Outputs {
+					if _, ok := files[name]; !ok { // a page that rendered may have the script too
+						files[name] = nil
+					}
+				}
+				continue
+			}
 			files[filepath.FromSlash(File(url))] = r.res.HTML
 			for name, js := range r.res.Scripts {
 				if name = filepath.FromSlash(name); files[name] == nil { // shared by many pages: copy it once
 					files[name] = []byte(js)
 				}
 			}
-			if url != notFoundURL {
-				entries = append(entries, r.entry)
-			}
 		}
 	}
 	if len(errs) > 0 {
 		return report, errors.Join(errs...)
 	}
-	if n := len(report.Warnings); strict && n > 0 {
+	if n := len(report.Warnings); o.Strict && n > 0 {
 		return report, StrictError(n)
 	}
 	files[filepath.Join("_orna", "search-index.js")] = []byte(SearchScript(entries))
@@ -625,9 +670,16 @@ func BuildReport(src, out string, strict bool, w io.Writer) (Report, error) {
 		return report, err
 	}
 	writeErrs := make([]error, len(written))
+	hashes := make([]core.FileHash, len(written))
 	inParallel(len(written), func(i int) {
 		rel := written[i]
 		data, ok := files[rel]
+		if ok && data == nil {
+			return
+		}
+		if ok && o.Cache != nil {
+			hashes[i] = sha256.Sum256(data)
+		}
 		if !ok {
 			data, writeErrs[i] = os.ReadFile(filepath.Join(src, rel))
 		}
@@ -638,9 +690,21 @@ func BuildReport(src, out string, strict bool, w io.Writer) (Report, error) {
 	if err := errors.Join(writeErrs...); err != nil {
 		return report, err
 	}
-	fmt.Fprintf(w, "built %d pages, copied %d files into %s", len(pages)-len(drafts), len(copies), out)
+	byName := make(map[string]core.FileHash, len(written))
+	for i, rel := range written {
+		byName[rel] = hashes[i]
+	}
+	o.Cache.keep(results, byName)
+	var notes []string
+	if unchanged > 0 {
+		notes = append(notes, fmt.Sprintf("%d pages unchanged", unchanged))
+	}
 	if len(drafts) > 0 {
-		fmt.Fprintf(w, " (%d drafts left out)", len(drafts))
+		notes = append(notes, fmt.Sprintf("%d drafts left out", len(drafts)))
+	}
+	fmt.Fprintf(w, "built %d pages, copied %d files into %s", len(pages)-len(drafts), len(copies), out)
+	if len(notes) > 0 {
+		fmt.Fprintf(w, " (%s)", strings.Join(notes, ", "))
 	}
 	fmt.Fprintln(w)
 	report.Files = len(pages) - len(drafts) + len(copies)
@@ -670,7 +734,11 @@ func inParallel(n int, fn func(i int)) {
 	wg.Wait()
 }
 
+// writeFile writes data to path, unless that is what the file has already.
 func writeFile(path string, data []byte) error {
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -679,13 +747,4 @@ func writeFile(path string, data []byte) error {
 
 // Index renders every page of the site and returns the search index.
 // Pages that fail to render are left out.
-func Index(root string, routes Routes) []Entry {
-	rels, _ := pageFiles(root, "")
-	var entries []Entry
-	for _, r := range renderPages(root, rels, routes, false) {
-		if r.err == nil {
-			entries = append(entries, r.entry)
-		}
-	}
-	return entries
-}
+func Index(root string, routes Routes) []Entry { return (*Cache)(nil).Index(root, routes) }

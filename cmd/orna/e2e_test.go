@@ -29,7 +29,10 @@ var update = flag.Bool("update", false, "rewrite the expected files in testdata/
 
 const e2eData = "testdata/e2e"
 
-var ornaBin string // built once by TestMain
+var (
+	ornaBin   string // built once by TestMain
+	cacheHome string // where the binary keeps its build caches
+)
 
 func TestMain(m *testing.M) {
 	flag.Parse()
@@ -38,7 +41,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	ornaBin = filepath.Join(dir, "orna")
+	ornaBin, cacheHome = filepath.Join(dir, "orna"), filepath.Join(dir, "cache")
 	if out, err := exec.Command("go", "build", "-o", ornaBin, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build orna: %v\n%s", err, out)
 		os.Exit(1)
@@ -59,7 +62,7 @@ func orna(t *testing.T, dir, stdin string, args ...string) result {
 	cmd := exec.Command(ornaBin, args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(stdin)
-	cmd.Env = append(os.Environ(), "ORNA_CONFIG=", "ORNA_PLUGINS="+filepath.Join(t.TempDir(), "plugins"))
+	cmd.Env = append(os.Environ(), "ORNA_CONFIG=", "ORNA_PLUGINS="+filepath.Join(t.TempDir(), "plugins"), "XDG_CACHE_HOME="+cacheHome)
 	if p := os.Getenv("E2E_PLUGINS"); p != "" {
 		cmd.Env = append(cmd.Env, "ORNA_PLUGINS="+p)
 	}

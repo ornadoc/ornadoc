@@ -147,6 +147,7 @@ Charts and diagrams are drawn with Chrome. Without it, a chart becomes its data 
 - Other files, such as images and CSV, are copied as they are. Hidden files and symlinks are skipped.
 - `::: search` adds a search box over every page, and `::: theme-toggle` a light/dark button.
 - If any page fails, nothing is written, and every error is reported.
+- Builds are incremental: the next build renders only the pages that changed, or whose includes, data files, links or settings did. `-rebuild-all` renders every page, and `incremental-build: false` under `build:` in the `.ornarc` turns this off.
 
 The [Ornadoc website](https://ornadoc.com) is built this way. See [Websites](https://ornadoc.com/docs/sites/) and [Page addresses](https://ornadoc.com/docs/page-settings/#page-addresses).
 

@@ -116,7 +116,7 @@ func TestBrokenAnchors(t *testing.T) {
 		write(t, src, name, body)
 	}
 	var log strings.Builder
-	r, err := BuildReport(src, t.TempDir(), false, &log)
+	r, err := BuildReport(src, t.TempDir(), BuildOptions{}, &log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestBrokenAnchors(t *testing.T) {
 	}
 
 	out := filepath.Join(t.TempDir(), "dist")
-	r, err = BuildReport(src, out, true, io.Discard)
+	r, err = BuildReport(src, out, BuildOptions{Strict: true}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "4 warnings") || len(r.Warnings) != len(want) || r.Files != 0 {
 		t.Errorf("strict: %+v %v", r, err)
 	}
@@ -162,7 +162,7 @@ func TestLintSeverity(t *testing.T) {
 		write(t, src, ".ornarc", tt.config)
 		write(t, src, "index.md", tt.page+"[a](gone.md) [b](#gone)\n")
 		write(t, src, "draft.md", "---\ndraft: true\n---\n[a](gone.md) [b](#gone)\n")
-		r, err := BuildReport(src, out, false, io.Discard)
+		r, err := BuildReport(src, out, BuildOptions{}, io.Discard)
 		got := ""
 		if err != nil {
 			got = err.Error()

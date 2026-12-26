@@ -11,11 +11,13 @@ import (
 func TestUnknownSettingsFail(t *testing.T) {
 	t.Setenv("ORNA_CONFIG", "")
 	for in, want := range map[string]string{
-		"seo:\n  descripton: x":        "seo: unknown key descripton",
-		"website:\n  bogus: 1":         "website: unknown key bogus",
-		"layout: slidez":               "layout: must be slides",
-		"lint:\n  broken: warn":        "lint: unknown key broken",
-		"lint:\n  broken-links: fatal": "lint broken-links: must be warn or error",
+		"seo:\n  descripton: x":          "seo: unknown key descripton",
+		"website:\n  bogus: 1":           "website: unknown key bogus",
+		"layout: slidez":                 "layout: must be slides",
+		"lint:\n  broken: warn":          "lint: unknown key broken",
+		"lint:\n  broken-links: fatal":   "lint broken-links: must be warn or error",
+		"build:\n  incremental: true":    "build: unknown key incremental",
+		"build:\n  incremental-build: 1": "build incremental-build: must be true or false",
 	} {
 		if _, err := Render([]byte("---\n" + in + "\n---\n")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got %v, want %q", in, err, want)
@@ -23,7 +25,7 @@ func TestUnknownSettingsFail(t *testing.T) {
 	}
 	ok := "layout:\nseo:\n  description: d\n  keywords: k\n  author: a\n  image: i.png\n  url: https://a.test/\n  lang: en\n  robots: noindex\n" +
 		"website:\n  name: n\n  favicon: /f.svg\n  description: d\n  keywords: k\n  author: a\n  image: i.png\n  lang: en\n  robots: noindex\n  url: https://a.test\n  noindex: x/\n  clean-urls: true\n" +
-		"Lint:\n  Broken-links: error\n  Broken-anchors: warn\n"
+		"Lint:\n  Broken-links: error\n  Broken-anchors: warn\nBuild:\n  incremental-build: false\n"
 	if _, err := Render([]byte("---\n" + ok + "---\n")); err != nil {
 		t.Errorf("documented keys: %v", err)
 	}

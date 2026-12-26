@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestE2EBuildReport(t *testing.T) {
@@ -117,4 +118,47 @@ func TestE2EFormat(t *testing.T) {
 			t.Errorf("%v: exit %d\nstdout: %.300q\nstderr: %.300q", tt.args, r.code, r.stdout, r.stderr)
 		}
 	}
+}
+
+// A second build of a folder renders only what changed, unless a flag or the config says otherwise.
+func TestE2EIncrementalBuild(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.orna", "# A\n")
+	write(t, dir, "b.orna", "# B\n")
+	for _, step := range []struct {
+		name, config string
+		args         []string
+		want         string
+	}{
+		{"first", "", nil, "\n"},
+		{"second", "", nil, " (2 pages unchanged)\n"},
+		{"flag", "", []string{"--rebuild-all"}, "\n"},
+		{"after the flag", "", nil, " (2 pages unchanged)\n"},
+		{"turned off", "Build:\n  incremental-build: false\n", nil, "\n"},
+		{"turned on", "build:\n  incremental-build: true\n", nil, "\n"}, // the config changed
+		{"still on", "build:\n  incremental-build: true\n", nil, " (2 pages unchanged)\n"},
+	} {
+		write(t, dir, ".ornarc", step.config)
+		r := orna(t, dir, "", append([]string{"build", ".", "-o", "dist"}, step.args...)...)
+		if r.code != 0 || !strings.HasSuffix(r.stderr, "dist"+step.want) {
+			t.Errorf("%s: exit %d: %q, want %q at the end", step.name, r.code, r.stderr, step.want)
+		}
+	}
+}
+
+func TestPruneCaches(t *testing.T) {
+	dir := t.TempDir()
+	for name, age := range map[string]time.Duration{"gone": cacheAge + time.Hour, ".tmp-1": cacheAge + time.Hour, "used": cacheAge - time.Hour} {
+		write(t, dir, name, "x")
+		at := time.Now().Add(-age)
+		if err := os.Chtimes(filepath.Join(dir, name), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pruneCaches(dir)
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 1 || files[0].Name() != "used" {
+		t.Errorf("left %v, %v, want only the cache that is in use", files, err)
+	}
+	pruneCaches(filepath.Join(dir, "missing")) // the first build
 }

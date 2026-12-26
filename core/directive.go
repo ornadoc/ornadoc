@@ -120,6 +120,7 @@ type Context struct {
 	// noteParts counts the parts of the page that may have footnotes goldmark handles, so their ids differ.
 	noteParts int
 	work      *work // template budget of the page, shared by its includes
+	deps      Deps  // for Result.Deps
 }
 
 // Use marks an asset as used by the page, so its CSS and JS are added.
@@ -219,7 +220,11 @@ func (c *Context) ReadFile(name string) ([]byte, error) {
 	if hidden(filepath.Clean(filepath.FromSlash(name))) || hidden(rel) {
 		return nil, fmt.Errorf("%q is a hidden file; documents cannot read hidden files or folders", name)
 	}
-	return os.ReadFile(real)
+	data, err := os.ReadFile(real)
+	if err == nil {
+		c.deps.file(name, data)
+	}
+	return data, err
 }
 
 // hidden reports whether any part of path starts with a dot (".." excepted).

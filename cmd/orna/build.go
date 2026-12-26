@@ -2,16 +2,21 @@ package main
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ornadoc/ornadoc"
 	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/plugins"
 	"github.com/ornadoc/ornadoc/pptx"
 	"github.com/ornadoc/ornadoc/site"
 )
@@ -21,6 +26,7 @@ type buildOptions struct {
 	out, format      string // -o, -format
 	base, root       string
 	editable, strict bool
+	rebuildAll       bool // -rebuild-all
 }
 
 func buildCmd(fs *flag.FlagSet, config, root *string, args []string) error {
@@ -32,6 +38,7 @@ func buildCmd(fs *flag.FlagSet, config, root *string, args []string) error {
 	fs.StringVar(&o.base, "base", "", "with stdin (-): folder that includes, images and src: files resolve from")
 	fs.BoolVar(&o.editable, "editable", false, "with a .pptx output: text and tables to edit in PowerPoint, instead of slides that look exactly like the HTML")
 	fs.BoolVar(&o.strict, "strict", false, "fail on warnings, such as broken links and missing images, and write nothing")
+	fs.BoolVar(&o.rebuildAll, "rebuild-all", false, "with a folder: render every page, not only the ones that changed since the last build")
 	asJSON := fs.Bool("json", false, "print a report of the build as JSON on standard output")
 	in := parseOne(fs, args)
 	o.root = *root
@@ -66,12 +73,93 @@ func runBuild(in, config string, o buildOptions, r *report) error {
 		return fmt.Errorf("-format %s: a folder builds a website, which is always html", o.format)
 	}
 	dist := cmp.Or(o.out, "dist")
-	done, err := site.BuildReport(in, dist, o.strict, os.Stderr) // logs its warnings itself
+	cache, err := buildCache(in, dist, o.rebuildAll)
+	if err != nil {
+		return err
+	}
+	done, err := site.BuildReport(in, dist, site.BuildOptions{Strict: o.strict, Cache: cache}, os.Stderr) // logs its warnings itself
 	r.Files, r.Warnings = done.Files, append(r.Warnings, done.Warnings...)
 	if err != nil {
 		return err
 	}
+	if cache != nil {
+		if err := cache.Save(); err != nil { // the site is fine: only the next build is slower
+			fmt.Fprintln(os.Stderr, "note: the next build will render every page:", err)
+		}
+	}
 	return afterBuild(in, dist)
+}
+
+// buildCache is what the last build of the folder in to out left for this
+// one, nil if builds are not incremental. It is in the user's cache folder,
+// not in out, which gets published.
+func buildCache(in, out string, rebuildAll bool) (*site.Cache, error) {
+	if on, err := site.Incremental(in); err != nil || !on {
+		return nil, err
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return nil, nil // no home folder, as in some containers: render every page
+	}
+	key, err := buildKey()
+	if err != nil {
+		return nil, err
+	}
+	src, err := filepath.Abs(in)
+	if err != nil {
+		return nil, err
+	}
+	dst, err := filepath.Abs(out)
+	if err != nil {
+		return nil, err
+	}
+	file := filepath.Join(dir, "orna", "builds", fmt.Sprintf("%x", sha256.Sum256([]byte(src+"\x00"+dst))))
+	if rebuildAll {
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	cache := site.OpenCache(file, key)
+	pruneCaches(filepath.Dir(file))
+	return cache, nil
+}
+
+// cacheAge is how long the cache of a site that is not built stays.
+const cacheAge = 30 * 24 * time.Hour
+
+// pruneCaches deletes the files in dir that no build saved for cacheAge: caches
+// of sites that moved or are gone, and what interrupted builds left. Every
+// build saves its cache again. An error only leaves a file for the next build.
+func pruneCaches(dir string) {
+	files, _ := os.ReadDir(dir)
+	for _, f := range files {
+		if st, err := f.Info(); err == nil && st.Mode().IsRegular() && time.Since(st.ModTime()) > cacheAge {
+			os.Remove(filepath.Join(dir, f.Name()))
+		}
+	}
+}
+
+// buildKey changes with this program and the installed plugins: either may render pages differently.
+func buildKey() (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(self)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New() // of the content: a script may build the same orna again before every build
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	dir, err := plugins.Dir()
+	if err != nil {
+		return "", err
+	}
+	added, err := plugins.Fingerprint(dir)
+	return fmt.Sprintf("%x %s", h.Sum(nil), added), err
 }
 
 var formats = []string{"html", "pdf", "pptx"}

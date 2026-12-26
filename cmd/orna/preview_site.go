@@ -68,7 +68,8 @@ type siteCache struct {
 	version string
 	routes  site.Routes
 	err     error
-	index   string // "" until requested
+	index   string      // "" until requested
+	pages   *site.Cache // so an edit renders only the pages it changed again for the index; nil: all
 }
 
 // refresh drops what is cached if the site changed; call with mu held.
@@ -76,6 +77,11 @@ func (c *siteCache) refresh() {
 	if v := pageVersion(c.root); v != c.version { // never "", so the first call loads
 		c.version, c.index = v, ""
 		c.routes, c.err = site.LoadRoutes(c.root)
+		if on, _ := site.Incremental(c.root); !on { // LoadRoutes reports a broken config
+			c.pages = nil
+		} else if c.pages == nil {
+			c.pages = &site.Cache{}
+		}
 	}
 }
 
@@ -91,7 +97,7 @@ func (c *siteCache) SearchScript() string {
 	defer c.mu.Unlock()
 	c.refresh()
 	if c.index == "" {
-		c.index = site.SearchScript(site.Index(c.root, c.routes)) // a bad permalink shows on its page
+		c.index = site.SearchScript(c.pages.Index(c.root, c.routes)) // a bad permalink shows on its page
 	}
 	return c.index
 }

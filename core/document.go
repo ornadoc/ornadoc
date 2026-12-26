@@ -66,7 +66,8 @@ type Result struct {
 	// (site mode); HasAnchor of that page's Result tells if it is there.
 	MissingAnchors []string
 	Anchored       []PageLink
-	anchors        map[string]bool   // ids on this page
+	Anchors        map[string]bool   // ids on this page
+	Deps           Deps              // what else the page depends on
 	Scripts        map[string]string // site mode or ExternalScripts: "_orna/name.js" -> content
 }
 
@@ -212,7 +213,7 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 		return nil, err
 	}
 	html = postProcess(html, c)
-	res := &Result{Meta: meta, Missing: c.missing, Linked: c.linked, MissingFiles: c.noImage, Anchored: c.anchored, anchors: pageAnchors(html, o.Page)}
+	res := &Result{Meta: meta, Missing: c.missing, Linked: c.linked, MissingFiles: c.noImage, Anchored: c.anchored, Anchors: pageAnchors(html, o.Page), Deps: c.deps}
 	res.MissingAnchors = missingAnchors(html, res)
 	res.HTML = page.wrap(html, c, res)
 	return res, nil

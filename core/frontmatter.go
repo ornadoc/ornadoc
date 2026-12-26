@@ -28,9 +28,9 @@ import (
 // rootKeys are the keys allowed outside a group.
 var rootKeys = map[string]bool{"title": true, "layout": true, "permalink": true, "draft": true}
 
-// groups are the group names; seo:, website:, card: and lint: are read as seo.x / website.x / card.x / lint.x,
+// groups are the group names; seo:, website:, card:, lint: and build: are read as seo.x / website.x / card.x / lint.x / build.x,
 // and plugins: as plugins.<name>.<key>, each plugin's own settings.
-var groups = map[string]bool{"theme": true, "pdf": true, "vars": true, "seo": true, "website": true, "card": true, "plugins": true, "lint": true}
+var groups = map[string]bool{"theme": true, "pdf": true, "vars": true, "seo": true, "website": true, "card": true, "plugins": true, "lint": true, "build": true}
 
 // cardKeys are the card: keys, read by ::: pages for this page's card.
 var cardKeys = map[string]string{"image": "picture on top", "icon": "emoji", "description": "text under the title"}
@@ -57,6 +57,9 @@ var websiteKeys = map[string]string{
 
 // lintKeys are the lint: keys: whether what orna check finds is a warning or an error.
 var lintKeys = map[string]string{"broken-links": "links to pages that are missing or drafts", "broken-anchors": "links to a missing heading or id"}
+
+// buildKeys are the build: keys, read from the site's config: how orna builds and previews a website.
+var buildKeys = map[string]string{"incremental-build": "render only the pages that changed"}
 
 func normalize(meta map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(meta))
@@ -90,7 +93,11 @@ func normalize(meta map[string]string) (map[string]string, error) {
 			return nil, fmt.Errorf("front matter lint: unknown key %s (%s)", key, keyList(lintKeys))
 		case grouped && group == "lint" && v != "" && v != "warn" && v != "error":
 			return nil, fmt.Errorf("front matter lint %s: must be warn or error, got %q", key, v)
-		case grouped && groups[group]: // vars., seo., website., plugins., lint.
+		case grouped && group == "build" && buildKeys[key] == "":
+			return nil, fmt.Errorf("front matter build: unknown key %s (%s)", key, keyList(buildKeys))
+		case grouped && group == "build" && v != "" && v != "true" && v != "false":
+			return nil, fmt.Errorf("front matter build %s: must be true or false, got %q", key, v)
+		case grouped && groups[group]: // vars., seo., website., plugins., lint., build.
 			out[k] = v
 		case k == "draft" && v != "true" && v != "false":
 			return nil, fmt.Errorf("front matter draft: must be true or false, got %q", v)
