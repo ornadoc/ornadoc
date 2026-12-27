@@ -1,6 +1,7 @@
 package blocks
 
 import (
+	"cmp"
 	"fmt"
 	"html"
 	"math"
@@ -125,7 +126,7 @@ func drawCategory(w *strings.Builder, d chartData, colors []string, kind string,
 				y0, y1 := s.y(from), s.y(top)
 				bw -= math.Min(2, bw/4) // the gap between bars, which must not eat a thin bar
 				fmt.Fprintf(w, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%g" fill="%s"%s><title>%s</title></rect>`,
-					x, math.Min(y0, y1), bw, math.Abs(y1-y0), math.Min(3, math.Round(bw*5)/10), c, st.at(i), html.EscapeString(strings.TrimSpace(sr.name+" "+num(v))))
+					x, math.Min(y0, y1), bw, math.Abs(y1-y0), math.Min(3, math.Round(bw*5)/10), cmp.Or(d.marks[i], c), st.at(i), html.EscapeString(strings.TrimSpace(sr.name+" "+num(v))))
 			default:
 				pts[i] = fmt.Sprintf("%.1f,%.1f", cx, s.y(top))
 			}
@@ -152,11 +153,11 @@ func drawCategory(w *strings.Builder, d chartData, colors []string, kind string,
 			}
 			fmt.Fprintf(w, `<polyline points="%s" fill="none" stroke="%s" stroke-width="%g" stroke-linejoin="round"%s/>`, strings.Join(pts, " "), c, sw, line)
 			for i, p := range pts {
-				if !dots {
-					break
+				if !dots && d.marks[i] == "" {
+					continue
 				}
 				xy := strings.Split(p, ",")
-				fmt.Fprintf(w, `<circle cx="%s" cy="%s" r="4" fill="%s"%s/>`, xy[0], xy[1], c, st.at(i))
+				fmt.Fprintf(w, `<circle cx="%s" cy="%s" r="4" fill="%s"%s/>`, xy[0], xy[1], cmp.Or(d.marks[i], c), st.at(i))
 			}
 		}
 		if stacked {

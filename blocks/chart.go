@@ -12,6 +12,7 @@ import (
 )
 
 // ::: chart bar|line|area|pie|donut|scatter [stacked] title:"..." colors:"#f00,#0f0" src:data.csv
+// colors:"#ccc, Q3: #f00" gives one series, bar, point or slice its own color (chart_colors.go).
 // lines:"Target: 50, Floor: 10" stats:"average, median, min, max" (not on pie/donut),
 // styled with line-color, label-color and label-position:left|center|right.
 // legend:bottom lists long names in full under the chart (chart_legend.go).
@@ -48,6 +49,7 @@ type series struct {
 type chartData struct {
 	labels []string
 	series []series
+	marks  map[int]string // label index -> its own color, from colors:"Q3: red"
 }
 
 // maxNum leaves room to add values up: a sum past float64's range draws nothing.
@@ -187,17 +189,11 @@ func renderChart(ctx *core.Context, b *core.Block) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	colors := palette
-	if c := b.Attrs["colors"]; c != "" {
-		colors = nil
-		for _, x := range splitColors(c) {
-			v, err := core.CSSValue(x)
-			if err != nil {
-				return "", err
-			}
-			colors = append(colors, v)
-		}
+	colors, marks, err := chartColors(b.Attrs["colors"], d, kind)
+	if err != nil {
+		return "", err
 	}
+	d.marks = marks
 	look, err := refLook(b.Attrs)
 	if err != nil {
 		return "", err
