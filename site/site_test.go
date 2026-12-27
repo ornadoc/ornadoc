@@ -392,3 +392,57 @@ func TestWarnings(t *testing.T) {
 		}
 	}
 }
+
+// A site someone else made can ship an output folder with symlinks in it: a
+// build must not write through them to files outside.
+func TestBuildStaysInOutputFolder(t *testing.T) {
+	setup := func(t *testing.T) (src, out, outside string) {
+		src, outside = t.TempDir(), t.TempDir()
+		write(t, src, "index.orna", "# Home\n")
+		write(t, src, "a/data.txt", "from the site")
+		write(t, outside, "data.txt", "mine")
+		out = filepath.Join(src, "dist")
+		if err := os.Mkdir(out, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return src, out, outside
+	}
+	link := func(t *testing.T, target, name string) {
+		if err := os.Symlink(target, name); err != nil {
+			t.Skip(err)
+		}
+	}
+	untouched := func(t *testing.T, outside string) {
+		if b, _ := os.ReadFile(filepath.Join(outside, "data.txt")); string(b) != "mine" {
+			t.Errorf("the file outside became %q", b)
+		}
+	}
+	t.Run("file link", func(t *testing.T) {
+		src, out, outside := setup(t)
+		os.Mkdir(filepath.Join(out, "a"), 0o755)
+		link(t, filepath.Join(outside, "data.txt"), filepath.Join(out, "a", "data.txt"))
+		if err := Build(src, out, io.Discard); err == nil {
+			t.Error("want an error")
+		}
+		untouched(t, outside)
+	})
+	t.Run("folder link", func(t *testing.T) {
+		src, out, outside := setup(t)
+		link(t, outside, filepath.Join(out, "a"))
+		if err := Build(src, out, io.Discard); err == nil {
+			t.Error("want an error")
+		}
+		untouched(t, outside)
+	})
+	t.Run("control: the output folder is a link", func(t *testing.T) {
+		src, _, outside := setup(t)
+		out := filepath.Join(t.TempDir(), "www")
+		link(t, outside, out)
+		if err := Build(src, out, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(filepath.Join(outside, "a", "data.txt")); string(b) != "from the site" {
+			t.Errorf("got %q", b)
+		}
+	})
+}

@@ -47,16 +47,22 @@ func File(url string) string {
 
 var permalinkRe = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
 
+// config is the settings in the site's .ornarc, nil if there is none.
+func config(root string) (map[string]string, error) {
+	file := core.ConfigPath("", root)
+	if file == "" {
+		return nil, nil
+	}
+	return core.LoadConfig(file)
+}
+
 // LoadRoutes reads every page's front matter for its URL.
 func LoadRoutes(root string) (Routes, error) {
-	clean := false
-	if cfg := core.ConfigPath("", root); cfg != "" {
-		meta, err := core.LoadConfig(cfg)
-		if err != nil {
-			return nil, err
-		}
-		clean = meta["website.clean-urls"] == "true"
+	meta, err := config(root)
+	if err != nil {
+		return nil, err
 	}
+	clean := meta["website.clean-urls"] == "true"
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
@@ -669,6 +675,11 @@ func BuildReport(src, out string, o BuildOptions, w io.Writer) (Report, error) {
 	if err := syncManifest(src, out, written, drafts); err != nil {
 		return report, err
 	}
+	dst, err := os.OpenRoot(out) // no symlink in out leads a file outside it
+	if err != nil {
+		return report, err
+	}
+	defer dst.Close()
 	writeErrs := make([]error, len(written))
 	hashes := make([]core.FileHash, len(written))
 	inParallel(len(written), func(i int) {
@@ -684,7 +695,7 @@ func BuildReport(src, out string, o BuildOptions, w io.Writer) (Report, error) {
 			data, writeErrs[i] = os.ReadFile(filepath.Join(src, rel))
 		}
 		if writeErrs[i] == nil {
-			writeErrs[i] = writeFile(filepath.Join(out, rel), data)
+			writeErrs[i] = writeFile(dst, rel, data)
 		}
 	})
 	if err := errors.Join(writeErrs...); err != nil {
@@ -734,15 +745,15 @@ func inParallel(n int, fn func(i int)) {
 	wg.Wait()
 }
 
-// writeFile writes data to path, unless that is what the file has already.
-func writeFile(path string, data []byte) error {
-	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
+// writeFile writes data to the file name in dir, unless that is what it has already.
+func writeFile(dir *os.Root, name string, data []byte) error {
+	if old, err := dir.ReadFile(name); err == nil && bytes.Equal(old, data) {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := dir.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	return dir.WriteFile(name, data, 0o644)
 }
 
 // Index renders every page of the site and returns the search index.

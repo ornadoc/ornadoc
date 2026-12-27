@@ -31,9 +31,16 @@ func (c *Context) convert(src string, out io.Writer) error {
 	return err
 }
 
+// maxDepth limits blocks inside blocks: each level is read again by those around it.
+const maxDepth = 100
+
 // render walks the source line by line, sending plain runs to goldmark and
 // directive blocks to their handlers. firstLine is used for error messages.
 func (c *Context) render(src string, firstLine int) (string, error) {
+	if c.depth++; c.depth > maxDepth {
+		return "", fmt.Errorf("blocks nested deeper than %d", maxDepth)
+	}
+	defer func() { c.depth-- }()
 	lines := strings.Split(src, "\n")
 	var out, md strings.Builder
 	mdStart := firstLine
@@ -103,9 +110,9 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 		}
 		b := &Block{Name: m[1], Args: args, Attrs: attrs, Line: lineNo, opts: d.Options}
 		if !d.Void {
-			end, err := findClose(lines, i+1)
-			if err != nil {
-				return "", fmt.Errorf("line %d: block %q: %w", lineNo, m[1], err)
+			end := BlockEnd(lines, i+1)
+			if end == len(lines) {
+				return "", fmt.Errorf("line %d: block %q: missing closing :::", lineNo, m[1])
 			}
 			b.Body = strings.Join(lines[i+1:end], "\n")
 			i = end
@@ -113,17 +120,9 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 		if err := flush(); err != nil {
 			return "", err
 		}
-		id, err := takeID(b)
+		html, err := c.renderBlock(d, b, "::"+m[1])
 		if err != nil {
-			return "", fmt.Errorf("line %d: %s: %w", lineNo, m[1], err)
-		}
-		c.Use("::" + m[1])
-		html, err := d.Render(c, b)
-		if err != nil {
-			return "", fmt.Errorf("line %d: %s: %w", lineNo, m[1], err)
-		}
-		if html, err = c.markBlock(b, id, html); err != nil {
-			return "", fmt.Errorf("line %d: %s: %w", lineNo, m[1], err)
+			return "", err
 		}
 		out.WriteString(html)
 		out.WriteByte('\n')
@@ -144,14 +143,8 @@ func (c *Context) render(src string, firstLine int) (string, error) {
 // renderFence renders a registered fenced block that opens at lines[i] and
 // returns the index of its closing fence.
 func (c *Context) renderFence(d Directive, lines []string, i, lineNo int, m []string) (int, string, error) {
-	end := -1
-	for j := i + 1; j < len(lines); j++ {
-		if Fence(lines[j], m[1]) == "" {
-			end = j
-			break
-		}
-	}
-	if end < 0 {
+	end := FenceEnd(lines, i+1, m[1])
+	if end == len(lines) {
 		return 0, "", fmt.Errorf("line %d: %s: missing closing %s", lineNo, m[2], m[1])
 	}
 	args, attrs, err := ParseAttrs(m[3])
@@ -160,19 +153,25 @@ func (c *Context) renderFence(d Directive, lines []string, i, lineNo int, m []st
 	}
 	b := &Block{Name: m[2], Args: args, Attrs: attrs, Line: lineNo, opts: d.Options,
 		Body: strings.Join(lines[i+1:end], "\n")}
+	html, err := c.renderBlock(d, b, "``"+strings.ToLower(m[2]))
+	return end, html, err
+}
+
+// renderBlock renders a parsed block or fence with its directive; asset is its key for Use.
+func (c *Context) renderBlock(d Directive, b *Block, asset string) (string, error) {
+	var html string
 	id, err := takeID(b)
+	if err == nil {
+		c.Use(asset)
+		html, err = d.Render(c, b)
+	}
+	if err == nil {
+		html, err = c.markBlock(b, id, html)
+	}
 	if err != nil {
-		return 0, "", fmt.Errorf("line %d: %s: %w", lineNo, m[2], err)
+		return "", fmt.Errorf("line %d: %s: %w", b.Line, b.Name, err)
 	}
-	c.Use("``" + strings.ToLower(m[2]))
-	html, err := d.Render(c, b)
-	if err != nil {
-		return 0, "", fmt.Errorf("line %d: %s: %w", lineNo, m[2], err)
-	}
-	if html, err = c.markBlock(b, id, html); err != nil {
-		return 0, "", fmt.Errorf("line %d: %s: %w", lineNo, m[2], err)
-	}
-	return end, html, nil
+	return html, nil
 }
 
 // Fence tracks code fences: it returns the open fence marker after line, or "".
@@ -236,27 +235,57 @@ func lead(line string) byte {
 	return 0
 }
 
-// findClose returns the index of the ::: line closing the block opened before start.
-func findClose(lines []string, start int) (int, error) {
+// BlockOpen reads a line that opens a ::: block: its name and the attributes after it.
+func BlockOpen(line string) (name, attrs string, ok bool) {
+	if lead(line) != ':' {
+		return "", "", false
+	}
+	m := openRe.FindStringSubmatch(line)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
+
+// IsBlockClose reports whether a line is the ::: that closes a block.
+func IsBlockClose(line string) bool { return lead(line) == ':' && closeRe.MatchString(line) }
+
+// blockDepth is how many ::: blocks are open after a line outside code, given
+// how many were before it. A ::: that closes nothing is text.
+func blockDepth(line string, depth int) int {
+	if name, _, ok := BlockOpen(line); ok && !directives[name].Void {
+		return depth + 1
+	}
+	if IsBlockClose(line) {
+		return max(depth-1, 0)
+	}
+	return depth
+}
+
+// BlockEnd returns the index of the ::: line that closes the block opened
+// before lines[start], or len(lines) if there is none.
+func BlockEnd(lines []string, start int) int {
 	depth, inFence := 1, ""
 	for j := start; j < len(lines); j++ {
-		wasIn := inFence != ""
-		if inFence = Fence(lines[j], inFence); wasIn || inFence != "" {
+		if inFence = Fence(lines[j], inFence); inFence != "" {
 			continue
 		}
-		if lead(lines[j]) != ':' {
-			continue
-		}
-		if m := openRe.FindStringSubmatch(lines[j]); m != nil && !directives[m[1]].Void {
-			depth++
-		} else if closeRe.MatchString(lines[j]) {
-			depth--
-			if depth == 0 {
-				return j, nil
-			}
+		if depth = blockDepth(lines[j], depth); depth == 0 {
+			return j
 		}
 	}
-	return 0, fmt.Errorf("missing closing :::")
+	return len(lines)
+}
+
+// FenceEnd returns the index of the line that closes the code fence opened with
+// marker before lines[start], or len(lines) if there is none.
+func FenceEnd(lines []string, start int, marker string) int {
+	for j := start; j < len(lines); j++ {
+		if Fence(lines[j], marker) == "" {
+			return j
+		}
+	}
+	return len(lines)
 }
 
 var attrRe = regexp.MustCompile(`\s*(?:([\w-]+)\s*[=:]\s*(?:"([^"]*)"|'([^']*)'|(\S+?));?(?:\s|$)|"([^"]*)"|(\S+))`)

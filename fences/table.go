@@ -6,80 +6,71 @@ package fences
 import (
 	"fmt"
 	"html"
+	"maps"
 	"strings"
 
 	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/data"
 )
 
 // tableOptions are the non-CSS attributes every table fence accepts.
-var tableOptions = []string{"title", "search", "sort"}
+var tableOptions = []string{"title", "search", "sort", "src", "where", "columns", "group", "subtotal", "total", "format", "highlight"}
 
-// maxTableCells caps rows x columns, counting the empty cells that pad short
-// rows, so a small file cannot expand into gigabytes of HTML.
-const maxTableCells = 1_000_000
-
-// renderTable renders rows (first row = header) as a table that the page
-// script makes sortable and searchable. Without JS it is a plain table.
-func renderTable(ctx *core.Context, b *core.Block, rows [][]string) (string, error) {
-	rows = dropEmpty(rows)
-	if len(rows) == 0 {
+// renderTable renders a table that the page script makes sortable and
+// searchable. Without JS it is a plain table.
+func renderTable(ctx *core.Context, b *core.Block, t data.Table) (string, error) {
+	if len(t.Header) == 0 {
 		return "", fmt.Errorf("table has no rows")
+	}
+	attrs := maps.Clone(b.Attrs)
+	attrs["where"] = ctx.Numbers(attrs["where"])
+	v, err := newView(t, attrs)
+	if err != nil {
+		return "", err
 	}
 	style, err := b.Style()
 	if err != nil {
 		return "", err
 	}
-	width := 0
-	for _, r := range rows {
-		width = max(width, len(r))
-	}
-	if len(rows)*width > maxTableCells {
-		return "", fmt.Errorf("table too large: %d rows x %d columns (limit %d cells)", len(rows), width, maxTableCells)
-	}
-	sortable := b.Attrs["sort"] != "false"
+	// Sorting or filtering would take rows away from their subtotal.
+	sortable, searchable := attrs["sort"] != "false" && !v.subtotal, attrs["search"] != "false" && !v.subtotal
 	var out strings.Builder
 	out.WriteString(`<div class="orna-table"` + style + `><div class="orna-table-bar">`)
-	if t := ctx.Vars(b.Attrs["title"]); t != "" {
+	if t := ctx.Vars(attrs["title"]); t != "" {
 		out.WriteString(`<span class="orna-title">` + html.EscapeString(t) + `</span>`)
 	}
-	if b.Attrs["search"] != "false" {
+	if searchable {
 		out.WriteString(`<input type="search" class="orna-table-search" placeholder="Search..." aria-label="Search table">`)
 	}
 	out.WriteString(`</div><div class="orna-table-scroll"><table><thead><tr>`)
-	for c := range width {
-		label := html.EscapeString(cell(rows[0], c))
+	for c, name := range v.header {
+		label, class := html.EscapeString(name), ""
 		if sortable {
 			label = `<button type="button" class="orna-sort">` + label + `</button>`
 		}
-		out.WriteString(`<th scope="col">` + label + `</th>`)
+		if v.numeric[c] {
+			class = ` class="orna-num"`
+		}
+		out.WriteString(`<th scope="col"` + class + `>` + label + `</th>`)
 	}
 	out.WriteString(`</tr></thead><tbody>`)
-	for _, r := range rows[1:] {
-		out.WriteString(`<tr>`)
-		for c := range width {
-			out.WriteString(`<td>` + html.EscapeString(cell(r, c)) + `</td>`)
+	count := 0
+	for _, r := range v.rows {
+		if r.subtotal {
+			v.writeRow(&out, r.cells, ` class="orna-subtotal"`)
+			continue
 		}
-		out.WriteString(`</tr>`)
+		v.writeRow(&out, r.cells, "")
+		count++
 	}
-	fmt.Fprintf(&out, `</tbody></table></div><div class="orna-table-count">%d rows</div></div>`, len(rows)-1)
+	out.WriteString(`</tbody>`)
+	if v.total != nil {
+		out.WriteString(`<tfoot>`)
+		v.writeRow(&out, v.total, "")
+		out.WriteString(`</tfoot>`)
+	}
+	fmt.Fprintf(&out, `</table></div><div class="orna-table-count">%d rows</div></div>`, count)
 	return out.String(), nil
-}
-
-func cell(r []string, i int) string {
-	if i < len(r) {
-		return strings.TrimSpace(r[i])
-	}
-	return ""
-}
-
-func dropEmpty(rows [][]string) [][]string {
-	var out [][]string
-	for _, r := range rows {
-		if strings.TrimSpace(strings.Join(r, "")) != "" {
-			out = append(out, r)
-		}
-	}
-	return out
 }
 
 const tableCSS = `.orna-table{margin:1.2em 0;border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden;break-inside:auto}
@@ -89,20 +80,23 @@ const tableCSS = `.orna-table{margin:1.2em 0;border:1px solid var(--border);bord
 .orna-table-scroll{overflow:auto;max-height:520px}.orna-table table{margin:0;border:0;font-size:.92em}
 .orna-table th{position:sticky;top:0;background:var(--surface-2);padding:0;border-width:0 0 1px}
 .orna-table td{border-width:0 0 1px}.orna-table tbody tr:nth-child(even){background:rgba(127,127,127,.04)}
-.orna-table th>button,.orna-table th:not(:has(button)){display:block;width:100%;padding:8px 12px;font:inherit;font-weight:700;text-align:left;background:none;border:0;cursor:pointer;color:inherit}
+.orna-table th:not(:has(button)){padding:8px 12px}.orna-table th>button{display:block;width:100%;padding:8px 12px;font:inherit;font-weight:700;text-align:left;background:none;border:0;cursor:pointer;color:inherit}
 .orna-table th>button::after{content:" \2195";opacity:.35}.orna-table th[aria-sort=ascending]>button::after{content:" \2191";opacity:1}
 .orna-table th[aria-sort=descending]>button::after{content:" \2193";opacity:1}
+.orna-table .orna-num{text-align:right;font-variant-numeric:tabular-nums}.orna-table th.orna-num>button{text-align:right}
+.orna-table .orna-subtotal td,.orna-table tfoot td{font-weight:700;background:var(--surface-2)}.orna-table tfoot td{border-top:2px solid var(--border)}
 .orna-table-count{padding:6px 12px;font-size:.8em;color:var(--muted)}
-@media print{.orna-table-search{display:none}.orna-table-scroll{max-height:none;overflow:visible}.orna-table th>button::after{content:""}}`
+@media print{.orna-table tfoot{display:table-row-group}.orna-table-search{display:none}.orna-table-scroll{max-height:none;overflow:visible}.orna-table th>button::after{content:""}}`
 
 // tableJS makes every .orna-table sortable (numbers sort numerically) and searchable.
 const tableJS = `document.querySelectorAll(".orna-table").forEach(function(box){
-var tbody=box.querySelector("tbody"),rows=[].slice.call(tbody.rows),input=box.querySelector(".orna-table-search"),count=box.querySelector(".orna-table-count");
-function txt(r,i){return r.cells[i]?r.cells[i].textContent.trim():""}
+var tbody=box.querySelector("tbody"),rows=[].slice.call(tbody.rows),input=box.querySelector(".orna-table-search"),count=box.querySelector(".orna-table-count"),foot=box.querySelector("tfoot");
+function txt(r,i){var c=r.cells[i];return c?c.dataset.v||c.textContent.trim():""}
 function clean(s){return s.replace(/[\s$€£%]/g,"")}
 function num(s,eu){s=clean(s);s=eu?s.replace(/\./g,"").replace(",","."):s.replace(/,/g,"");return s!==""&&isFinite(s)?parseFloat(s):NaN}
 function filter(){var q=input?input.value.toLowerCase():"",n=0;
 rows.forEach(function(r){var ok=r.textContent.toLowerCase().indexOf(q)>=0;r.hidden=!ok;if(ok)n++});
+if(foot)foot.hidden=!!q;
 count.textContent=q?n+" of "+rows.length+" rows":rows.length+" rows"}
 if(input)input.addEventListener("input",filter);
 box.querySelectorAll("th").forEach(function(th,i){var b=th.querySelector("button");if(!b)return;

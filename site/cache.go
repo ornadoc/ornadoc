@@ -76,11 +76,7 @@ func (c *Cache) Save() error {
 // Incremental reports whether the site's config lets builds and previews
 // render only the pages that changed (build: incremental-build, on by default).
 func Incremental(root string) (bool, error) {
-	cfg := core.ConfigPath("", root)
-	if cfg == "" {
-		return true, nil
-	}
-	meta, err := core.LoadConfig(cfg)
+	meta, err := config(root)
 	return meta["build.incremental-build"] != "false", err
 }
 

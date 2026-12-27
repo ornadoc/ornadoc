@@ -184,3 +184,16 @@ func TestFigureIsOneLine(t *testing.T) {
 		t.Error("tableStyles.xml needs its def attribute")
 	}
 }
+
+// CSS reads URL(...) and url(...) alike, and so does the HTML version.
+func TestBackgroundImageUpperCaseURL(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, filepath.Join(dir, "bg.png"))
+	data, err := Build([]byte("---\nlayout: slides\ntheme:\n  background-image: URL(bg.png)\n---\n# One\n"), core.Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parts(t, data)["ppt/media/background.png"] == "" {
+		t.Error("the background is missing")
+	}
+}

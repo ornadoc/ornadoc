@@ -132,3 +132,11 @@ build:
 # Don't put secrets here: any document can show them.
 # vars:
 #   company: Acme Corp
+
+# --- Calculated numbers -------------------------------------------------------
+# Name data files under data:, and work out numbers from them under calc:.
+# Each result is a variable: {{won}}. A / in front finds the file from every page.
+# data:
+#   deals: /data/deals.csv
+# calc:
+#   won: sum(deals.Value where Stage = Won) | $0,0

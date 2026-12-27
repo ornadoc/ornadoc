@@ -38,7 +38,7 @@ func drawPie(w *strings.Builder, d chartData, colors []string, donut, below bool
 				end = angle + 2*math.Pi - 1e-4
 			}
 			fmt.Fprintf(w, `<path d="%s" fill="%s" stroke="#fff" stroke-width="2"%s><title>%s</title></path>`,
-				arc(cx, cy, r, r0, angle, end), c, st.at(i), html.EscapeString(d.labels[i]+" "+num(v)))
+				arc(cx, cy, r, r0, angle, end), c, st.at(i), html.EscapeString(d.labels[i]+" "+d.format.Full(v)))
 			angle = end
 		}
 		if below {

@@ -85,7 +85,7 @@ func readDeck(src []byte, o core.Options, draw Draw) (*deck, error) {
 	}
 	var bg *picture
 	if img := meta["background-image"]; img != "" {
-		bg = (&builder{o: o}).localPicture(strings.Trim(strings.TrimSuffix(strings.TrimPrefix(img, "url("), ")"), `"' `))
+		bg = (&builder{o: o}).localPicture(core.ImagePath(img))
 	}
 	return &deck{meta["title"], slides, colors, bg, slideW, slideH}, nil
 }

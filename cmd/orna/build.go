@@ -72,7 +72,13 @@ func runBuild(in, config string, o buildOptions, r *report) error {
 	if o.format != "" && o.format != "html" {
 		return fmt.Errorf("-format %s: a folder builds a website, which is always html", o.format)
 	}
-	dist := cmp.Or(o.out, "dist")
+	dist := o.out
+	if dist == "" {
+		dist = "dist"
+		if err := notLink(dist); err != nil {
+			return err
+		}
+	}
 	cache, err := buildCache(in, dist, o.rebuildAll)
 	if err != nil {
 		return err
@@ -206,6 +212,9 @@ func build(in string, o buildOptions, r *report) error {
 		if sameFile(in, o.out) {
 			return replacesItself(in)
 		}
+		if err := notLink(o.out); err != nil {
+			return err
+		}
 	}
 	if format == "pptx" {
 		err = buildPPTX(in, o, r)
@@ -218,6 +227,15 @@ func build(in string, o buildOptions, r *report) error {
 	r.Files = 1
 	if o.out != "" {
 		fmt.Fprintln(os.Stderr, "wrote", o.out)
+	}
+	return nil
+}
+
+// notLink refuses a symlink at an output that orna picked, not the user: next
+// to files someone else made, it could lead to any file of the user.
+func notLink(out string) error {
+	if st, err := os.Lstat(out); err == nil && st.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a symbolic link; to write to where it leads, add -o %s", out, out)
 	}
 	return nil
 }

@@ -485,7 +485,7 @@ func optEnv(k, v string) string {
 func (p *Plugin) exec(argv, env []string, stdin io.Reader, stdout, stderr io.Writer, timeout time.Duration) error {
 	bin := argv[0]
 	if strings.HasPrefix(bin, "./") || strings.HasPrefix(bin, ".\\") {
-		bin = filepath.Join(p.Dir, bin)
+		bin = filepath.Join(abs(p.Dir), bin) // the command starts in p.Dir, where a relative one leads elsewhere
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -662,8 +662,12 @@ func install(from, src, dst string) error {
 		return err
 	}
 	err := os.CopyFS(dst, os.DirFS(from))
+	source := filepath.Join(dst, SourceFile)
 	if err == nil {
-		err = os.WriteFile(filepath.Join(dst, SourceFile), []byte(src+"\n"), 0o644)
+		err = os.RemoveAll(source) // the plugin's own: a symlink would lead the write to another file
+	}
+	if err == nil {
+		err = os.WriteFile(source, []byte(src+"\n"), 0o644)
 	}
 	if err != nil {
 		os.RemoveAll(dst)

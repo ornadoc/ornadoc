@@ -1,7 +1,6 @@
 package core
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
@@ -46,8 +45,6 @@ func (t linkTransformer) address(dest []byte, extra ...string) []byte {
 	return []byte(u)
 }
 
-var schemeRe = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*):`)
-
 // allowedScheme reports whether u is relative or has a scheme that is safe to
 // open: http, https, mailto, tel or one of extra. The renderer still decides
 // which data: addresses are images.
@@ -65,8 +62,15 @@ func scheme(u string) string {
 		}
 		return r
 	}, u)
-	if m := schemeRe.FindStringSubmatch(u); m != nil {
-		return strings.ToLower(m[1])
+	for i, r := range u { // not a regexp: it is slow on long addresses
+		switch {
+		case 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z':
+		case i > 0 && ('0' <= r && r <= '9' || r == '+' || r == '.' || r == '-'):
+		case i > 0 && r == ':':
+			return strings.ToLower(u[:i])
+		default:
+			return ""
+		}
 	}
 	return ""
 }

@@ -1,6 +1,7 @@
 package blocks
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -44,9 +45,17 @@ func chartColors(option string, d chartData, kind string) (colors []string, mark
 	if err != nil {
 		return nil, nil, err
 	}
+	if kind == "heatmap" && len(own) > 0 {
+		return nil, nil, errors.New("chart colors: a heatmap has one color, and shades of it")
+	}
 	pie := kind == "pie" || kind == "donut"
 	names := d.labels
-	if !pie {
+	if kind == "waterfall" {
+		names = []string{"up", "down", "total"}
+		if option == "" || len(own) > 0 && len(own) == len(splitColors(option)) { // no plain colors
+			plain = []string{palette[2], palette[3], palette[0]}
+		}
+	} else if !pie {
 		names = make([]string, len(d.series))
 		for i, s := range d.series {
 			names[i] = s.name

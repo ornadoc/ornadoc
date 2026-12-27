@@ -42,8 +42,8 @@ var mdTableRe = regexp.MustCompile(`(?s)<table>\n.*?</table>\n`)
 
 // postProcess makes heading ids unique (markdown is rendered per segment, so
 // two "Overview" headings would collide), fills tables of contents and, in
-// site mode, rewrites links.
-func postProcess(out string, c *Context) string {
+// site mode, rewrites links. It fails a page that spent more than its budget.
+func postProcess(out string, c *Context) (string, error) {
 	// Each pass copies the page, so skip the ones with nothing to do.
 	if strings.Contains(out, "<table>\n") {
 		out = mdTableRe.ReplaceAllString(out, `<div class="orna-wide">$0</div>`) // wide tables scroll, not the page
@@ -63,8 +63,13 @@ func postProcess(out string, c *Context) string {
 	})
 	if strings.Contains(out, `class="orna-toc"`) {
 		out = replaceSubmatches(tocRe, out, func(m []string) string {
+			if c.work.spend() != nil {
+				return ""
+			}
 			depth, _ := strconv.Atoi(m[3])
-			return strings.Replace(buildTOC(hs, depth, m[4]), "<nav", "<nav"+m[1]+m[2], 1)
+			toc := buildTOC(hs, depth, m[4])
+			_ = c.work.spend(toc)
+			return strings.Replace(toc, "<nav", "<nav"+m[1]+m[2], 1)
 		})
 	}
 	if c.opts.Dir != "" && strings.Contains(out, `src="`) {
@@ -84,7 +89,7 @@ func postProcess(out string, c *Context) string {
 			}
 		})
 	}
-	return out
+	return out, c.work.spend()
 }
 
 // missingFiles returns the src="..." files of a page that do not exist in

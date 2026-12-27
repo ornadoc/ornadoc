@@ -87,7 +87,7 @@ func variable(c *Context, line []byte) (string, int, error) {
 	if !ok {
 		return "", 0, nil
 	}
-	return html.EscapeString(v), len(m[0]), nil
+	return html.EscapeString(v), len(m[0]), c.work.spend(v)
 }
 
 // rawNode carries HTML produced by an InlineSyntax (or its error).

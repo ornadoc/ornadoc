@@ -2,6 +2,7 @@ package blocks
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"html"
 	"math"
@@ -9,15 +10,27 @@ import (
 	"strings"
 
 	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/data"
 )
 
 // refLine is a horizontal line across the plot: a fixed marker from
 // lines:"Target: 50" or a computed one from stats:"average, median".
 type refLine struct {
-	label  string
+	name   string
+	text   string // the value as written after the name, never shortened
 	value  float64
 	color  string // "" = the text color
+	right  bool   // measured on the right axis
 	marker bool   // from lines: (dashed), else a stat (dotted)
+}
+
+// stroke returns the color and the dashes of the line.
+func (r refLine) stroke() (color, dash string) {
+	color, dash = html.EscapeString(cmp.Or(r.color, "currentColor")), "2 5"
+	if r.marker {
+		dash = "7 5"
+	}
+	return color, dash
 }
 
 // refStyle is the look of reference lines: line-color (marker lines),
@@ -46,95 +59,92 @@ func refLook(attrs map[string]string) (refStyle, error) {
 	return st, nil
 }
 
-var statFuncs = map[string]func([]float64) float64{
-	"average": func(v []float64) float64 {
-		sum := 0.0
-		for _, x := range v {
-			sum += x
-		}
-		return sum / float64(len(v))
-	},
-	"median": func(v []float64) float64 {
-		s := slices.Sorted(slices.Values(v))
-		if n := len(s); n%2 == 0 {
-			return (s[n/2-1] + s[n/2]) / 2
-		}
-		return s[len(s)/2]
-	},
-	"min": func(v []float64) float64 { return minMax(v, math.Min) },
-	"max": func(v []float64) float64 { return minMax(v, math.Max) },
-}
-
-func minMax(v []float64, pick func(a, b float64) float64) float64 {
-	r := v[0]
-	for _, x := range v[1:] {
-		r = pick(r, x)
-	}
-	return r
-}
-
 // refLines reads the lines: and stats: options. Stats are drawn per series in
 // its color; stacked charts use the per-label totals, scatter charts the y values.
-func refLines(lines, stats string, d chartData, colors []string, stacked, scatter bool, lineColor string) ([]refLine, error) {
+func (c *chart) refLines(lines, stats string) ([]refLine, error) {
+	switch c.kind {
+	case "pie", "donut", "funnel", "heatmap":
+		if lines+stats != "" {
+			return nil, fmt.Errorf("chart lines and stats do not work on %s charts", c.kind)
+		}
+	case "waterfall":
+		if stats != "" {
+			return nil, errors.New("chart stats do not work on waterfall charts")
+		}
+	}
 	var out []refLine
 	for _, l := range splitList(lines) {
 		label, v, ok := strings.Cut(l, ":")
 		if !ok {
 			return nil, fmt.Errorf("chart lines: write `Label: value`, got %q", l)
 		}
-		x, err := parseNum(v)
+		x, err := data.ParseNum(v)
 		if err != nil {
 			return nil, fmt.Errorf("chart lines: %w", err)
 		}
-		out = append(out, refLine{strings.TrimSpace(label) + " " + fmtVal(x), x, lineColor, true})
+		out = append(out, refLine{name: strings.TrimSpace(label), text: c.format.Marker(x), value: x, color: c.look.line, marker: true})
 	}
-	groups, names := statGroups(d, stacked, scatter)
+	groups := c.statGroups()
 	for _, st := range splitList(stats) {
 		st = strings.ToLower(st)
 		if st == "avg" {
 			st = "average"
 		}
-		f := statFuncs[st]
-		if f == nil {
+		if !slices.Contains([]string{"average", "median", "min", "max"}, st) {
 			return nil, fmt.Errorf("chart stats: unknown %q (use average, median, min, max)", st)
 		}
-		for i, g := range groups {
-			if len(g) == 0 {
+		for _, g := range groups {
+			if len(g.values) == 0 {
 				continue
 			}
-			x := f(g)
-			label := strings.ToUpper(st[:1]) + st[1:]
-			if len(groups) > 1 {
-				label = names[i] + " " + st
+			x, err := data.Aggregate(st, g.values)
+			if err != nil {
+				return nil, err
 			}
-			out = append(out, refLine{label + " " + fmtVal(x), x, color(colors, i), false})
+			name, format := strings.ToUpper(st[:1])+st[1:], c.format
+			if len(groups) > 1 {
+				name = g.name + " " + st
+			}
+			if g.right {
+				format = c.rightFormat
+			}
+			out = append(out, refLine{name: name, text: format.Round(x), value: x, color: g.color, right: g.right})
 		}
 	}
 	return out, nil
 }
 
-// statGroups returns the value lists that stats are computed over, and their names.
-func statGroups(d chartData, stacked, scatter bool) ([][]float64, []string) {
-	if stacked {
-		totals := make([]float64, len(d.labels))
-		for _, s := range d.series {
+// statGroup is a list of values that stats are computed over.
+type statGroup struct {
+	name, color string
+	values      []float64
+	right       bool
+}
+
+func (c *chart) statGroups() []statGroup {
+	var out []statGroup
+	totals := slices.Repeat([]float64{data.Blank}, len(c.labels)) // a label without data is not a 0
+	for i, s := range c.series {
+		if c.stacked && !s.line {
 			for i, v := range s.values {
-				totals[i] += v
+				if math.IsNaN(totals[i]) {
+					totals[i] = v
+				} else if !math.IsNaN(v) {
+					totals[i] += v
+				}
 			}
+			continue
 		}
-		return [][]float64{totals}, []string{"Total"}
-	}
-	groups, names := make([][]float64, len(d.series)), make([]string, len(d.series))
-	for i, s := range d.series {
-		names[i], groups[i] = s.name, s.values
-		if scatter {
-			groups[i] = nil
-			for _, p := range s.points {
-				groups[i] = append(groups[i], p[1])
-			}
+		g := statGroup{name: s.name, color: color(c.colors, i), values: numbers(s.values), right: s.right}
+		for _, p := range s.points {
+			g.values = append(g.values, p[1])
 		}
+		out = append(out, g)
 	}
-	return groups, names
+	if c.stacked {
+		out = append([]statGroup{{name: "Total", color: c.colors[0], values: numbers(totals)}}, out...)
+	}
+	return out
 }
 
 func splitList(s string) []string {
@@ -147,11 +157,12 @@ func splitList(s string) []string {
 	return out
 }
 
-func fmtVal(v float64) string { return num(math.Round(v*100) / 100) }
-
-// widen stretches a value range so every reference line is on the plot.
-func widen(lo, hi float64, refs []refLine) (float64, float64) {
+// widen stretches the value range of an axis so its reference lines are on the plot.
+func widen(lo, hi float64, refs []refLine, right bool) (float64, float64) {
 	for _, r := range refs {
+		if r.right != right {
+			continue
+		}
 		lo, hi = math.Min(lo, r.value), math.Max(hi, r.value)
 	}
 	return lo, hi
@@ -160,7 +171,7 @@ func widen(lo, hi float64, refs []refLine) (float64, float64) {
 // drawRefLines draws the lines, then their labels at the right end: top to
 // bottom, pushed apart so close lines keep readable labels, with a halo in the
 // background color so they read over bars.
-func drawRefLines(w *strings.Builder, refs []refLine, s scale, look refStyle) {
+func drawRefLines(w *strings.Builder, refs []refLine, height func(refLine) float64, look refStyle) {
 	x, anchor := chartW-padR-2, "end"
 	switch look.pos {
 	case "left":
@@ -173,26 +184,18 @@ func drawRefLines(w *strings.Builder, refs []refLine, s scale, look refStyle) {
 		fill = "fill:" + html.EscapeString(look.label) + ";"
 	}
 	sorted := slices.Clone(refs)
-	slices.SortStableFunc(sorted, func(a, b refLine) int { return cmp.Compare(b.value, a.value) })
+	slices.SortStableFunc(sorted, func(a, b refLine) int { return cmp.Compare(height(a), height(b)) })
 	var labels strings.Builder
 	prev := math.Inf(-1)
 	for _, r := range sorted {
-		c, dash := r.color, "2 5"
-		if r.marker {
-			dash = "7 5"
-		}
-		if c == "" {
-			c = "currentColor"
-		}
-		cut := strings.LastIndex(r.label, " ") // the label ends in its value, which stays whole
-		name, val := r.label[:max(0, cut)], r.label[max(0, cut):]
-		y := s.y(r.value)
+		stroke, dash := r.stroke()
+		y := height(r)
 		ly := math.Max(y-6, prev+14)
 		prev = ly
 		fmt.Fprintf(w, `<line class="orna-ref" x1="%g" x2="%g" y1="%.1f" y2="%.1f" stroke="%s" stroke-width="2" stroke-dasharray="%s" stroke-linecap="round"><title>%s</title></line>`,
-			padL, chartW-padR, y, y, html.EscapeString(c), dash, html.EscapeString(r.label))
-		fmt.Fprintf(&labels, `<text x="%g" y="%.1f" text-anchor="%s" font-size="11" font-weight="600" style="%spaint-order:stroke;stroke:var(--page-bg);stroke-width:4px;stroke-linejoin:round">%s</text>`,
-			x, ly, anchor, fill, fitText(name, int(math.Floor((chartW-padL-padR)/15)), val)) // 15: a bold character at the 24px phone size
+			padL, chartW-padR, y, y, stroke, dash, html.EscapeString(r.name+" "+r.text))
+		fmt.Fprintf(&labels, `<text x="%g" y="%.1f" text-anchor="%s" font-size="11" font-weight="600" style="%s">%s</text>`,
+			x, ly, anchor, fill+haloText, fitText(r.name, int(math.Floor((chartW-padL-padR)/15)), " "+r.text)) // 15: a bold character at the 24px phone size
 	}
 	w.WriteString(labels.String())
 }

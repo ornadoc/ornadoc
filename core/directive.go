@@ -119,6 +119,7 @@ type Context struct {
 	noteCount int             // footnotes numbered so far on this page
 	// noteParts counts the parts of the page that may have footnotes goldmark handles, so their ids differ.
 	noteParts int
+	depth     int   // renders inside renders: blocks in blocks, includes
 	work      *work // template budget of the page, shared by its includes
 	deps      Deps  // for Result.Deps
 }
@@ -139,8 +140,16 @@ func (c *Context) HideDrafts() bool { return c.opts.HideDrafts }
 // Meta returns a front matter value ("" if missing).
 func (c *Context) Meta(key string) string { return c.meta[key] }
 
-// Vars replaces {{name}} variables in plain text, such as a block's title.
-func (c *Context) Vars(s string) string { return ExpandVars(s, c.meta) }
+// Vars replaces {{name}} variables in plain text, such as a block's title. Once
+// the page's budget is spent it leaves them, and postProcess fails the page.
+func (c *Context) Vars(s string) string {
+	if !strings.Contains(s, "{{") || c.work.spend() != nil {
+		return s
+	}
+	out := ExpandVars(s, c.meta)
+	_ = c.work.spend(out)
+	return out
+}
 
 // Markdown renders plain Markdown (no ::: blocks) to HTML; raw HTML is escaped.
 func (c *Context) Markdown(src string) (string, error) {

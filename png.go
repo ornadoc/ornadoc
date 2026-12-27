@@ -21,23 +21,28 @@ var ErrEmptyDrawing = errors.New("the drawing is empty")
 // two pixels per CSS pixel, without its background and trimmed to its content.
 // Files load as in HTMLToPDFRoot.
 func HTMLToPNG(page []byte, baseDir, rootDir string) ([]byte, error) {
+	// Taller than a slide: headless Chrome takes some of the window's height for itself.
+	data, err := screenshot(BeforeBodyEnd(page, pngCSS), baseDir, rootDir, "--window-size=1280,900", "--default-background-color=00000000")
+	if err != nil {
+		return nil, err
+	}
+	return trimPNG(data)
+}
+
+// screenshot draws a page with headless Chrome, at two pixels per CSS pixel;
+// animations show their final state.
+func screenshot(page []byte, baseDir, rootDir string, args ...string) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "orna-png-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	out := filepath.Join(dir, "slide.png")
-	// Taller than a slide: headless Chrome takes some of the window's height for itself.
-	if err := runChrome(BeforeBodyEnd(page, pngCSS), baseDir, rootDir, out, "--screenshot="+out, "--window-size=1280,900",
-		"--force-device-scale-factor=2", "--default-background-color=00000000", "--hide-scrollbars",
-		"--force-prefers-reduced-motion"); err != nil { // animated charts show their final state
+	out := filepath.Join(dir, "page.png")
+	if err := runChrome(page, baseDir, rootDir, out, append([]string{"--screenshot=" + out, "--force-device-scale-factor=2",
+		"--hide-scrollbars", "--force-prefers-reduced-motion"}, args...)...); err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(out)
-	if err != nil {
-		return nil, err
-	}
-	return trimPNG(data)
+	return os.ReadFile(out)
 }
 
 // trimPNG cuts the transparent border off a picture.

@@ -48,6 +48,15 @@ func TestSitePreview(t *testing.T) {
 	}
 }
 
+// renderInput is the HTML of renderDoc.
+func renderInput(in, base, root string) ([]byte, error) {
+	r, err := renderDoc(in, base, root)
+	if err != nil {
+		return nil, err
+	}
+	return r.HTML, nil
+}
+
 func TestRootFlag(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "_nav.orna", "NAV")

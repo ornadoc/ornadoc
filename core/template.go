@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -46,7 +47,7 @@ var templateKeywords = map[string]bool{"else": true, "end": true, "break": true,
 
 var (
 	errTooLarge = fmt.Errorf("result larger than %d MB", maxTemplateOutput>>20)
-	errTooMuch  = errors.New("too much work (templates are limited so a document can't slow a build down)")
+	errTooMuch  = errors.New("too much work (templates and variables are limited so a document can't slow a build down)")
 )
 
 const maskOpen = "\x00{" // stands in for "{{" the template must not see
@@ -56,8 +57,11 @@ const (
 	maskNoValue = "<\x00no value>" // the same words written by the author, which stay
 )
 
-// work is what one page's templates have spent, includes counted in.
-type work struct{ bytes, items, rangeBody int }
+// work is what one page's templates, variables and tables of contents have spent, includes counted in.
+type work struct {
+	bytes, items, rangeBody int
+	deps                    Deps // files that calc: read, before the page has a Context
+}
 
 func (w *work) spend(strs ...string) error {
 	for _, s := range strs {
@@ -87,6 +91,10 @@ func templateFuncs(w *work) template.FuncMap {
 			return v
 		},
 		"empty":     empty,
+		"gt":        order(func(a, b float64) bool { return a > b }),
+		"ge":        order(func(a, b float64) bool { return a >= b }),
+		"lt":        order(func(a, b float64) bool { return a < b }),
+		"le":        order(func(a, b float64) bool { return a <= b }),
 		"upper":     str1(strings.ToUpper),
 		"lower":     str1(strings.ToLower),
 		"trim":      str1(strings.TrimSpace),
@@ -135,7 +143,7 @@ func templateFuncs(w *work) template.FuncMap {
 	}
 	// printf with a huge width ("%999999999d") allocates without limit; the
 	// others build strings or compare without paying for it.
-	for _, name := range []string{"printf", "print", "println", "html", "js", "urlquery", "call", "slice", "lt", "le", "gt", "ge"} {
+	for _, name := range []string{"printf", "print", "println", "html", "js", "urlquery", "call", "slice"} {
 		fm[name] = off(name)
 	}
 	return fm
@@ -153,6 +161,11 @@ func compare(w *work, a any, bs []any) (bool, error) {
 		}
 		if a == b {
 			return true, nil
+		}
+		if x, ok := a.(Calculated); ok { // {{ if eq .lost 0 }}
+			if n, err := number(b); err == nil && n == x.Value {
+				return true, nil
+			}
 		}
 	}
 	return false, nil
@@ -202,6 +215,9 @@ func applyTemplate(body string, meta map[string]string, line int, w *work) (stri
 		data[name] = v
 		if v == "true" || v == "false" {
 			data[name] = v == "true" // draft: false is false in {{ if .draft }}
+		}
+		if r, ok := calculated(meta, name); ok && (!math.IsNaN(r.Value) || r.Text == noNumber) {
+			data[name] = r // text from a file stays a string
 		}
 	}
 	var out limitWriter

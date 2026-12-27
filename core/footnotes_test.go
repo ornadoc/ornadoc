@@ -174,3 +174,11 @@ func TestFootnotesAndAnchorsStayFast(t *testing.T) {
 		}
 	}
 }
+
+// A ::: that closes nothing is text: blocks after it still keep their own footnotes.
+func TestFootnotesAfterStrayClose(t *testing.T) {
+	out, err := RenderBody(":::\n\n::: notebox\nin[^1]\n\n[^1]: inside\n:::\n\nout[^1]\n\n[^1]: outside\n")
+	if err != nil || !strings.Contains(out, "inside") || !strings.Contains(out, "outside") {
+		t.Errorf("err %v:\n%s", err, out)
+	}
+}

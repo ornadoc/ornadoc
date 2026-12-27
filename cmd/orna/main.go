@@ -233,15 +233,6 @@ func isDir(p string) bool {
 	return err == nil && st.IsDir()
 }
 
-// renderInput is the HTML of renderDoc.
-func renderInput(in, base, root string) ([]byte, error) {
-	r, err := renderDoc(in, base, root)
-	if err != nil {
-		return nil, err
-	}
-	return r.HTML, nil
-}
-
 // renderDoc renders a file (it may reference files in its folder), or
 // stdin for "-" (file references resolve from base, if given). Paths that
 // start with "/" resolve from root, which defaults to the document's folder.

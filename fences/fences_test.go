@@ -26,13 +26,13 @@ func TestFences(t *testing.T) {
 				"<td>Doe, John</td>", "&lt;script&gt;x&lt;/script&gt;", "2 rows", `class="orna-table-search"`},
 			notWant: []string{"<script>x"}},
 		{name: "csv delimiter, no search, no sort", src: "```csv delimiter:; search:false sort:false\na;b\n1;2\n```\n",
-			want: []string{"<th scope=\"col\">a</th>", "<td>2</td>"}, notWant: []string{"orna-table-search", "orna-sort"}},
+			want: []string{"<th scope=\"col\" class=\"orna-num\">a</th>", "<td class=\"orna-num\">2</td>"}, notWant: []string{"orna-table-search", "orna-sort"}},
 		{name: "csv bad delimiter", src: "```csv delimiter:ab\na\n```\n", wantErr: "delimiter must be one character"},
 		{name: "csv empty", src: "```csv\n\n```\n", wantErr: "table has no rows"},
 		{name: "csv unclosed", src: "```csv\na,b\n", wantErr: "line 1: csv: missing closing ```"},
 		{name: "excel pasted cells", src: "```excel\nProduct\tPrice\nTea, green\t4.5\n```\n",
-			want: []string{"<td>Tea, green</td>", "<td>4.5</td>"}},
-		{name: "excel comma fallback", src: "```excel\na,b\n1,2\n```\n", want: []string{"<td>2</td>"}},
+			want: []string{"<td>Tea, green</td>", "<td class=\"orna-num\">4.5</td>"}},
+		{name: "excel comma fallback", src: "```excel\na,b\n1,2\n```\n", want: []string{"<td class=\"orna-num\">2</td>"}},
 		{name: "excel src needs a file", src: "```excel src:x.xlsx\n```\n", wantErr: "need a document file"},
 		{name: "other languages stay code", src: "```python\nprint(1)\n```\n", want: []string{"<pre", "print"}, notWant: []string{"orna-table"}},
 		{name: "fence inside a longer fence stays literal", src: "````md\n```csv\na,b\n```\n````\n", want: []string{"```csv"}, notWant: []string{"orna-table"}},
@@ -213,14 +213,14 @@ func TestExcelFile(t *testing.T) {
 		want               []string
 	}{
 		{name: "named sheet", src: "```excel src:report.xlsx sheet:Sales\n```\n",
-			want: []string{`orna-sort">Region</button>`, `orna-sort">Revenue</button>`, "<td>EU</td><td>TRUE</td><td>480.5</td>"}},
+			want: []string{`orna-sort">Region</button>`, `orna-sort">Revenue</button>`, "<td>EU</td><td>TRUE</td><td class=\"orna-num\">480.5</td>"}},
 		{name: "first sheet", src: "```excel src:report.xlsx\n```\n", want: []string{`orna-sort">summary</button>`}},
 		{name: "missing sheet", src: "```excel src:report.xlsx sheet:Nope\n```\n", wantErr: `sheet "Nope" not found (sheets: Summary, Sales)`},
 		{name: "parent dir", src: "```excel src:../secret.xlsx\n```\n", wantErr: "outside the document folder"},
 		{name: "root-relative cannot escape", src: "```excel src:/etc/passwd\n```\n", wantErr: "file not found"},
 		{name: "symlink out", src: "```excel src:link.xlsx\n```\n", wantErr: "outside the document folder"},
 		{name: "not xlsx", src: "```excel src:doc.orna\n```\n", wantErr: "not an .xlsx file"},
-		{name: "csv file", src: "```csv src:team.csv delimiter:; search:false\n```\n", want: []string{`orna-sort">Age</button>`, "<td>Ana</td><td>30</td>"}},
+		{name: "csv file", src: "```csv src:team.csv delimiter:; search:false\n```\n", want: []string{`orna-sort">Age</button>`, "<td>Ana</td><td class=\"orna-num\">30</td>"}},
 		{name: "csv file and rows", src: "```csv src:team.csv\na,b\n```\n", wantErr: "either src: or rows"},
 		{name: "csv file outside", src: "```csv src:../secret.xlsx\n```\n", wantErr: "outside the document folder"},
 	}
@@ -277,7 +277,7 @@ func TestTableSizeLimit(t *testing.T) {
 		{"sparse xlsx", "```excel src:sparse.xlsx\n```\n", "too large", ""},
 		{"wide csv", "```csv src:wide.csv\n```\n", "too large", ""},
 		{"control: xlsx", "```excel src:ok.xlsx\n```\n", "", "<button type=\"button\" class=\"orna-sort\">7</button>"},
-		{"control: csv", "```csv\na,b\n1,2\n```\n", "", "<td>1</td><td>2</td>"},
+		{"control: csv", "```csv\na,b\n1,2\n```\n", "", "<td class=\"orna-num\">1</td><td class=\"orna-num\">2</td>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

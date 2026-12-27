@@ -33,7 +33,8 @@ func (m *omap) str(k string) string {
 	}
 }
 
-const maxYAMLNodes = 200_000 // caps alias expansion ("billion laughs")
+// Caps alias expansion ("billion laughs"): a node costs 1, and 1 more for every 100 bytes of text.
+const maxYAMLNodes = 200_000
 
 // parseOrdered parses YAML or JSON into *omap / []any / scalars.
 func parseOrdered(src string) (*omap, error) {
@@ -57,7 +58,7 @@ func parseOrdered(src string) (*omap, error) {
 }
 
 func convert(n *yaml.Node, budget *int, depth int) (any, error) {
-	if *budget--; *budget < 0 || depth > 100 {
+	if *budget -= 1 + len(n.Value)/100; *budget < 0 || depth > 100 {
 		return nil, fmt.Errorf("document is too large or too deeply nested")
 	}
 	switch n.Kind {

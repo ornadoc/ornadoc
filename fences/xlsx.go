@@ -9,14 +9,20 @@ import (
 	"path"
 	"strconv"
 	"strings"
+
+	"github.com/ornadoc/ornadoc/data"
 )
 
 const (
 	maxXMLPart = 64 << 20 // bytes per unzipped part, guards against zip bombs
 	maxColumns = 16384    // Excel's own limit
+	maxText    = 64 << 20 // bytes in all cells: many can point to one shared text
 )
 
 type xlsxWorkbook struct {
+	Props struct {
+		Date1904 string `xml:"date1904,attr"`
+	} `xml:"workbookPr"`
 	Sheets []struct {
 		Name string `xml:"name,attr"`
 		RID  string `xml:"http://schemas.openxmlformats.org/officeDocument/2006/relationships id,attr"`
@@ -38,11 +44,12 @@ type xlsxText struct {
 }
 
 func (t xlsxText) String() string {
-	s := t.T
+	var s strings.Builder
+	s.WriteString(t.T)
 	for _, r := range t.Runs {
-		s += r.T
+		s.WriteString(r.T)
 	}
-	return s
+	return s.String()
 }
 
 type xlsxSheet struct {
@@ -51,16 +58,34 @@ type xlsxSheet struct {
 		Cells []struct {
 			Ref    string   `xml:"r,attr"`
 			Type   string   `xml:"t,attr"`
+			Style  int      `xml:"s,attr"`
 			Value  string   `xml:"v"`
 			Inline xlsxText `xml:"is"`
 		} `xml:"c"`
 	} `xml:"sheetData>row"`
 }
 
+// workbook is an opened .xlsx: what its sheets share is read once.
+type workbook struct {
+	zr     *zip.Reader
+	wb     xlsxWorkbook
+	rels   xlsxRels
+	texts  []string
+	styles xlsxStyles
+}
+
 // readXLSX returns the cell text of one sheet (by name, or the first sheet).
-// shortcut: dates show as Excel serial numbers and number formats are ignored, parse styles.xml if users need formatted values.
-func readXLSX(data []byte, sheetName string) ([][]string, error) {
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+// Dates and percents show as such (xlsx_styles.go), other numbers as stored.
+func readXLSX(raw []byte, sheetName string) ([][]string, error) {
+	b, err := openXLSX(raw)
+	if err != nil {
+		return nil, err
+	}
+	return b.sheet(sheetName)
+}
+
+func openXLSX(raw []byte) (*workbook, error) {
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		return nil, fmt.Errorf("not an .xlsx file: %w", err)
 	}
@@ -72,11 +97,31 @@ func readXLSX(data []byte, sheetName string) ([][]string, error) {
 	if err := readXMLPart(zr, "xl/_rels/workbook.xml.rels", &rels); err != nil {
 		return nil, err
 	}
+	var shared struct {
+		Items []xlsxText `xml:"si"`
+	}
+	if hasPart(zr, "xl/sharedStrings.xml") {
+		if err := readXMLPart(zr, "xl/sharedStrings.xml", &shared); err != nil {
+			return nil, err
+		}
+	}
+	texts := make([]string, len(shared.Items)) // joined once, not for every cell
+	for i, t := range shared.Items {
+		texts[i] = t.String()
+	}
+	styles, err := readStyles(zr, wb.Props.Date1904)
+	if err != nil {
+		return nil, err
+	}
+	return &workbook{zr: zr, wb: wb, rels: rels, texts: texts, styles: styles}, nil
+}
+
+func (b *workbook) sheet(sheetName string) ([][]string, error) {
 	target, names := "", []string{}
-	for _, s := range wb.Sheets {
+	for _, s := range b.wb.Sheets {
 		names = append(names, s.Name)
 		if target == "" && (sheetName == "" || s.Name == sheetName) {
-			for _, r := range rels.Rels {
+			for _, r := range b.rels.Rels {
 				if r.ID == s.RID {
 					target = r.Target
 				}
@@ -91,36 +136,28 @@ func readXLSX(data []byte, sheetName string) ([][]string, error) {
 	} else {
 		target = path.Join("xl", target)
 	}
-	var shared struct {
-		Items []xlsxText `xml:"si"`
-	}
-	if hasPart(zr, "xl/sharedStrings.xml") {
-		if err := readXMLPart(zr, "xl/sharedStrings.xml", &shared); err != nil {
-			return nil, err
-		}
-	}
 	var sheet xlsxSheet
-	if err := readXMLPart(zr, target, &sheet); err != nil {
+	if err := readXMLPart(b.zr, target, &sheet); err != nil {
 		return nil, err
 	}
 	var grid [][]string
-	cells, width := 0, 0
+	cells, width, size := 0, 0, 0
 	for i, row := range sheet.Rows {
 		r := row.R - 1
 		if r < 0 {
 			r = i
 		}
 		for j, c := range row.Cells {
-			if cells++; cells > maxTableCells {
-				return nil, fmt.Errorf("sheet has more than %d cells", maxTableCells)
+			if cells++; cells > data.MaxCells {
+				return nil, fmt.Errorf("sheet has more than %d cells", data.MaxCells)
 			}
 			col := colIndex(c.Ref, j)
-			if r >= maxTableCells || col >= maxColumns {
+			if r >= data.MaxCells || col >= maxColumns {
 				return nil, fmt.Errorf("cell %q is out of range", c.Ref)
 			}
 			width = max(width, col+1)
-			if max(len(grid), r+1)*width > maxTableCells { // empty cells between far-apart ones count too
-				return nil, fmt.Errorf("sheet too large: cell %s makes it more than %d cells", c.Ref, maxTableCells)
+			if max(len(grid), r+1)*width > data.MaxCells { // empty cells between far-apart ones count too
+				return nil, fmt.Errorf("sheet too large: cell %s makes it more than %d cells", c.Ref, data.MaxCells)
 			}
 			for len(grid) <= r {
 				grid = append(grid, nil)
@@ -128,17 +165,24 @@ func readXLSX(data []byte, sheetName string) ([][]string, error) {
 			for len(grid[r]) <= col {
 				grid[r] = append(grid[r], "")
 			}
-			grid[r][col] = cellValue(c.Type, c.Value, c.Inline, shared.Items)
+			v := cellValue(c.Type, c.Value, c.Inline, b.texts)
+			if c.Type == "" || c.Type == "n" {
+				v = b.styles.show(b.styles.kind(c.Style), v)
+			}
+			if size += len(v); size > maxText {
+				return nil, fmt.Errorf("sheet has too much text (limit %d MB)", maxText>>20)
+			}
+			grid[r][col] = v
 		}
 	}
 	return grid, nil
 }
 
-func cellValue(typ, v string, inline xlsxText, shared []xlsxText) string {
+func cellValue(typ, v string, inline xlsxText, shared []string) string {
 	switch typ {
 	case "s":
 		if i, err := strconv.Atoi(v); err == nil && i >= 0 && i < len(shared) {
-			return shared[i].String()
+			return shared[i]
 		}
 		return ""
 	case "inlineStr":
@@ -191,14 +235,14 @@ func readXMLPart(zr *zip.Reader, name string, v any) error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		defer rc.Close()
-		data, err := io.ReadAll(io.LimitReader(rc, maxXMLPart+1))
+		part, err := io.ReadAll(io.LimitReader(rc, maxXMLPart+1))
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		if len(data) > maxXMLPart {
+		if len(part) > maxXMLPart {
 			return fmt.Errorf("%s is too large", name)
 		}
-		if err := xml.Unmarshal(data, v); err != nil {
+		if err := xml.Unmarshal(part, v); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		return nil

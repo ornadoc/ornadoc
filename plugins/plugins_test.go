@@ -3,6 +3,7 @@ package plugins_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -391,5 +392,37 @@ inlines:
 		if err := plugins.Load(d); err == nil {
 			t.Errorf("%s: want error", name)
 		}
+	}
+}
+
+// A plugin may ship symlinks: recording where it came from must not write through one.
+func TestAddDoesNotWriteThroughLinks(t *testing.T) {
+	src, victim := plugin(t, t.TempDir(), "p", "name: p\n"), filepath.Join(t.TempDir(), "victim")
+	os.WriteFile(victim, []byte("mine"), 0o644)
+	if err := os.Symlink(victim, filepath.Join(src, plugins.SourceFile)); err != nil {
+		t.Skip(err)
+	}
+	p, err := plugins.Add(src, filepath.Join(t.TempDir(), "installed"))
+	if err != nil || p.Source != src {
+		t.Errorf("source %q, err %v", p.Source, err)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "mine" {
+		t.Errorf("the file outside became %q", b)
+	}
+}
+
+// $ORNA_PLUGINS may be a relative folder: "./x" is still a file of the plugin.
+func TestRelativePluginFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell script")
+	}
+	t.Chdir(t.TempDir())
+	p := plugin(t, "plugs", "rel", "name: rel\nafter-build: [./say.sh]\n")
+	if err := os.WriteFile(filepath.Join(p, "say.sh"), []byte("#!/bin/sh\necho relative works\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	if err := plugins.AfterBuild("plugs", ".", ".", &log); err != nil || !strings.Contains(log.String(), "relative works") {
+		t.Errorf("err %v, printed %q", err, log.String())
 	}
 }

@@ -116,7 +116,7 @@ func RenderBody(src string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return postProcess(out, c), nil
+	return postProcess(out, c)
 }
 
 // Render turns a full Ornadoc document (optional front matter + body) into a
@@ -158,6 +158,9 @@ func prepare(src []byte, o Options, w *work) (meta map[string]string, body strin
 	if meta, err = normalize(meta); err != nil {
 		return nil, "", 0, err
 	}
+	if meta, err = calculate(meta, o, w); err != nil {
+		return nil, "", 0, err
+	}
 	if t, ok := meta["title"]; ok {
 		vars := maps.Clone(meta)
 		delete(vars, "title") // {{title}} in the title itself stays text
@@ -187,7 +190,7 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 		return nil, err
 	}
 	pageMeta := meta
-	if img := imagePath(meta["background-image"]); o.Site && img != "" {
+	if img := ImagePath(meta["background-image"]); o.Site && img != "" {
 		pageMeta = maps.Clone(meta)
 		pageMeta["background-image"] = rebaseImage(img, o)
 	}
@@ -203,6 +206,7 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 	}
 	c := newContext(o, meta)
 	c.work = w // includes spend from the page's template budget
+	c.deps = w.deps
 	var html string
 	if meta["layout"] == "slides" {
 		html, err = c.renderSlides(body, bodyLine)
@@ -212,7 +216,9 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	html = postProcess(html, c)
+	if html, err = postProcess(html, c); err != nil {
+		return nil, err
+	}
 	res := &Result{Meta: meta, Missing: c.missing, Linked: c.linked, MissingFiles: c.noImage, Anchored: c.anchored, Anchors: pageAnchors(html, o.Page), Deps: c.deps}
 	res.MissingAnchors = missingAnchors(html, res)
 	res.HTML = page.wrap(html, c, res)

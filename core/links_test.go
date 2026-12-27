@@ -50,3 +50,15 @@ func TestReplaceSubmatchesMatchesOld(t *testing.T) {
 		}
 	}
 }
+
+func TestScheme(t *testing.T) {
+	for u, want := range map[string]string{
+		"https://a.b/c:d": "https", "mailto:a@b.c": "mailto", "JaVaScRiPt:alert(1)": "javascript", "java\nscript:x": "javascript",
+		" \x01javascript:x": "javascript", "&#106;avascript:x": "javascript", "javascript&colon;x": "javascript", "a1+.-:x": "a1+.-",
+		"": "", ":x": "", "1a:b": "", "+a:b": "", "a/b:c": "", "a?b:c": "", "#a:b": "", "page.md": "", "é:x": "", "aé:x": "",
+	} {
+		if got := scheme(u); got != want {
+			t.Errorf("scheme(%q) = %q, want %q", u, got, want)
+		}
+	}
+}

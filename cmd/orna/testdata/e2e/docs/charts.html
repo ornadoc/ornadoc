@@ -28,6 +28,7 @@ th{background:var(--surface-2)}
 .orna-legend li{display:flex;gap:.5em;margin:0;min-width:0;overflow-wrap:anywhere}.orna-legend i{flex:none;width:.85em;height:.85em;margin-top:.28em;border-radius:2px}
 .orna-b{--p:clamp(0,var(--orna-t,1)*(var(--n) + 1) - var(--i),1);opacity:var(--p)}
 .orna-chart rect.orna-b{transform:scaleY(var(--p));transform-box:fill-box;transform-origin:bottom}
+.orna-chart .orna-h rect.orna-b{transform:scaleX(var(--p));transform-origin:left}
 .orna-chart circle.orna-b{transform:scale(var(--p));transform-box:fill-box;transform-origin:center}
 .orna-line{stroke-dasharray:1;stroke-dashoffset:calc(1 - clamp(0,(var(--orna-t,1)*(var(--n) + 1) - 1)/(var(--n) - 1),1))}
 @page{size:A4;margin:16mm 18mm;background:#ffffff;}</style>

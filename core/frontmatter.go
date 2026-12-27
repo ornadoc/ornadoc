@@ -30,7 +30,7 @@ var rootKeys = map[string]bool{"title": true, "layout": true, "permalink": true,
 
 // groups are the group names; seo:, website:, card:, lint: and build: are read as seo.x / website.x / card.x / lint.x / build.x,
 // and plugins: as plugins.<name>.<key>, each plugin's own settings.
-var groups = map[string]bool{"theme": true, "pdf": true, "vars": true, "seo": true, "website": true, "card": true, "plugins": true, "lint": true, "build": true}
+var groups = map[string]bool{"theme": true, "pdf": true, "vars": true, "seo": true, "website": true, "card": true, "plugins": true, "lint": true, "build": true, "data": true, "calc": true}
 
 // cardKeys are the card: keys, read by ::: pages for this page's card.
 var cardKeys = map[string]string{"image": "picture on top", "icon": "emoji", "description": "text under the title"}
@@ -97,6 +97,11 @@ func normalize(meta map[string]string) (map[string]string, error) {
 			return nil, fmt.Errorf("front matter build: unknown key %s (%s)", key, keyList(buildKeys))
 		case grouped && group == "build" && v != "" && v != "true" && v != "false":
 			return nil, fmt.Errorf("front matter build %s: must be true or false, got %q", key, v)
+		case grouped && (group == "data" || group == "calc"):
+			if err := checkCalcKey(group, key); err != nil {
+				return nil, err
+			}
+			out[k] = v
 		case grouped && groups[group]: // vars., seo., website., plugins., lint., build.
 			out[k] = v
 		case k == "draft" && v != "true" && v != "false":
@@ -147,10 +152,13 @@ func keyList(m map[string]string) string {
 // bracesRe matches a {{name}} variable.
 var bracesRe = regexp.MustCompile(`\{\{\s*([A-Za-z][\w-]*)\s*\}\}`)
 
-// ExpandVars replaces each {{name}} in s with its variable; unknown names stay.
+// ExpandVars replaces each {{name}} in s with its variable; unknown names stay,
+// and so do those that would add more than maxTemplateOutput.
 func ExpandVars(s string, meta map[string]string) string {
+	size := 0
 	return bracesRe.ReplaceAllStringFunc(s, func(m string) string {
-		if v, ok := Var(meta, bracesRe.FindStringSubmatch(m)[1]); ok {
+		if v, ok := Var(meta, bracesRe.FindStringSubmatch(m)[1]); ok && size+len(v) <= maxTemplateOutput {
+			size += len(v)
 			return v
 		}
 		return m

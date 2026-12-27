@@ -21,17 +21,12 @@ func SlideParts(body string, firstLine int) []SlidePart {
 		if inFence != "" {
 			continue
 		}
-		m := openRe.FindStringSubmatch(l)
-		if m != nil && m[1] == "pagebreak" && depth == 0 {
+		if name, _, _ := BlockOpen(l); name == "pagebreak" && depth == 0 {
 			parts = append(parts, SlidePart{strings.Join(lines[start:i], "\n"), firstLine + start})
 			start = i + 1
 			continue
 		}
-		if m != nil && !directives[m[1]].Void {
-			depth++
-		} else if closeRe.MatchString(l) && depth > 0 {
-			depth--
-		}
+		depth = blockDepth(l, depth)
 		if depth == 0 && strings.TrimSpace(l) == "---" && i > 0 && strings.TrimSpace(lines[i-1]) == "" {
 			parts = append(parts, SlidePart{strings.Join(lines[start:i], "\n"), firstLine + start})
 			start = i + 1

@@ -18,15 +18,18 @@ func legendBelow(v string) (bool, error) {
 // legendHTML lists the names of a chart in full under its drawing. It is HTML,
 // not SVG, so long names wrap. When x labels don't fit under their bar or point,
 // it returns the numbers that replace them on the axis; otherwise labels as is.
-func legendHTML(d chartData, colors []string, kind string) (legend string, labels []string) {
-	switch kind {
+func (c *chart) legendHTML() (legend string, labels []string) {
+	d, colors := c.chartData, c.colors
+	switch c.kind {
 	case "pie", "donut":
 		return pieLegend(d, colors), d.labels
 	case "scatter":
 		return seriesLegend(d, colors), d.labels
+	case "funnel", "heatmap": // their names are beside the drawing
+		return "", d.labels
 	}
 	legend = seriesLegend(d, colors)
-	if labelsFit(d.labels) {
+	if c.horizontal || labelsFit(d.labels) {
 		return legend, d.labels
 	}
 	var items strings.Builder
@@ -54,7 +57,7 @@ func seriesLegend(d chartData, colors []string) string {
 	}
 	var items strings.Builder
 	for i, s := range d.series {
-		items.WriteString(swatchItem(color(colors, i), s.name))
+		items.WriteString(swatchItem(color(colors, i), s.title()))
 	}
 	return legendList(items.String())
 }

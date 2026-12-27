@@ -1,29 +1,27 @@
 package fences
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/data"
 )
 
 // ```excel                       cells pasted from Excel / Google Sheets (tab-separated)
 // ```excel src:report.xlsx sheet:Sales   a workbook next to the document
 func init() {
-	core.RegisterFence("excel", core.Directive{Render: renderExcel, Options: append(tableOptions, "src", "sheet"),
+	core.RegisterFence("excel", core.Directive{Render: renderExcel, Options: append(slices.Clone(tableOptions), "sheet", "delimiter"),
 		CSS: tableCSS, JS: tableJS})
 }
 
 func renderExcel(ctx *core.Context, b *core.Block) (string, error) {
-	if src := b.Attrs["src"]; src != "" {
-		data, err := ctx.ReadFile(src)
+	if b.Attrs["src"] != "" {
+		t, err := load(ctx, b.Attrs, true)
 		if err != nil {
 			return "", err
 		}
-		rows, err := readXLSX(data, b.Attrs["sheet"])
-		if err != nil {
-			return "", err
-		}
-		return renderTable(ctx, b, rows)
+		return renderTable(ctx, b, t)
 	}
 	sep := ','
 	if strings.Contains(b.Body, "\t") { // pasted cells are tab-separated
@@ -33,5 +31,9 @@ func renderExcel(ctx *core.Context, b *core.Block) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return renderTable(ctx, b, rows)
+	t, err := data.New(rows, false, false)
+	if err != nil {
+		return "", err
+	}
+	return renderTable(ctx, b, t)
 }

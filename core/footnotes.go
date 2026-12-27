@@ -51,11 +51,7 @@ func takeNotes(lines []string, firstLine int) (*noteScope, []string) {
 		if inFence = Fence(lines[i], inFence); inFence != "" {
 			continue
 		}
-		if m := openRe.FindStringSubmatch(lines[i]); m != nil && !directives[m[1]].Void {
-			depth++
-		} else if closeRe.MatchString(lines[i]) {
-			depth--
-		}
+		depth = blockDepth(lines[i], depth)
 		m := noteDefRe.FindStringSubmatch(lines[i])
 		if m == nil || depth > 0 {
 			continue

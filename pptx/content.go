@@ -7,7 +7,9 @@ import (
 	_ "image/gif" // image sizes for pictures
 	_ "image/jpeg"
 	_ "image/png"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -72,8 +74,6 @@ type picture struct {
 var (
 	md = goldmark.New(goldmark.WithExtensions(extension.GFM, emoji.Emoji))
 
-	openRe     = regexp.MustCompile(`^\s*:{3,}\s*([A-Za-z][\w-]*)(.*)$`)
-	closeRe    = regexp.MustCompile(`^\s*:{3,}\s*$`)
 	fenceRe    = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*([\\w-]*)([^`]*)$")
 	codeSpanRe = regexp.MustCompile("``[^`]*``|`[^`\n]*`")
 	inlineRe   = regexp.MustCompile(`:([a-z][a-z0-9-]*)\[([^\]\n]*)\](\{[^}\n]*\})?`)
@@ -110,7 +110,7 @@ func (b *builder) source(src string, center bool) error {
 	for i := 0; i < len(lines); i++ {
 		l := lines[i]
 		if f := fenceRe.FindStringSubmatch(l); f != nil {
-			end := closingFence(lines, i, f[1])
+			end := core.FenceEnd(lines, i+1, f[1]) // never closed: it runs to the end of the slide
 			lang := strings.ToLower(f[2])
 			_, attrs, err := core.ParseAttrs(f[3])
 			if err != nil {
@@ -135,16 +135,15 @@ func (b *builder) source(src string, center bool) error {
 			i = end
 			continue
 		}
-		m := openRe.FindStringSubmatch(l)
-		if m == nil {
-			if !closeRe.MatchString(l) {
+		name, rest, ok := core.BlockOpen(l)
+		if !ok {
+			if !core.IsBlockClose(l) {
 				mdBuf = append(mdBuf, l)
 			}
 			continue
 		}
 		flush()
-		name := m[1]
-		_, attrs, err := core.ParseAttrs(m[2])
+		_, attrs, err := core.ParseAttrs(rest)
 		if err != nil {
 			return err
 		}
@@ -155,7 +154,7 @@ func (b *builder) source(src string, center bool) error {
 			}
 			continue
 		}
-		end := closingBlock(lines, i+1)
+		end := core.BlockEnd(lines, i+1)
 		body := strings.Join(lines[i+1:end], "\n")
 		block := lines[i:min(end+1, len(lines))]
 		i = end
@@ -180,32 +179,6 @@ func (b *builder) source(src string, center bool) error {
 	}
 	flush()
 	return nil
-}
-
-func closingFence(lines []string, i int, marker string) int {
-	for j := i + 1; j < len(lines); j++ {
-		if core.Fence(lines[j], marker) == "" {
-			return j
-		}
-	}
-	return len(lines) // never closed: it runs to the end of the slide
-}
-
-func closingBlock(lines []string, start int) int {
-	depth, inFence := 1, ""
-	for j := start; j < len(lines); j++ {
-		if inFence = core.Fence(lines[j], inFence); inFence != "" {
-			continue
-		}
-		if m := openRe.FindStringSubmatch(lines[j]); m != nil && !core.IsVoid(m[1]) {
-			depth++
-		} else if closeRe.MatchString(lines[j]) {
-			if depth--; depth == 0 {
-				return j
-			}
-		}
-	}
-	return len(lines)
 }
 
 // inline turns Ornadoc's inline syntax into plain text: :badge[x] -> x, {{name}} -> value.
@@ -283,26 +256,34 @@ func (b *builder) code(body string) {
 }
 
 func (b *builder) csvTable(body string, attrs map[string]string) {
-	if src := attrs["src"]; src != "" {
-		data, err := core.ReadDocFile(b.o, src)
-		if err != nil {
-			b.note("[table: "+err.Error()+"]", false)
-			return
-		}
-		body = string(data)
-	}
-	rows, err := fences.ParseCSV(body, attrs["delimiter"])
-	if err != nil || len(rows) == 0 {
+	rows, err := fences.TextRows(b, body, b.query(attrs))
+	switch {
+	case err != nil && attrs["src"] != "":
+		b.note("[table: "+err.Error()+"]", false)
+	case err != nil || len(rows) == 0:
 		b.code(body)
-		return
+	default:
+		b.add(item{tbl: limitTable(rows, attrs["total"] != "")})
 	}
-	b.add(item{tbl: limitTable(rows)})
+}
+
+// ReadFile and Meta make the builder a fences.Source.
+func (b *builder) ReadFile(name string) ([]byte, error) { return core.ReadDocFile(b.o, name) }
+
+// Meta returns a front matter value.
+func (b *builder) Meta(key string) string { return b.meta[key] }
+
+// query puts the variables in where:, as the web page does.
+func (b *builder) query(attrs map[string]string) map[string]string {
+	out := maps.Clone(attrs)
+	out["where"] = core.Numbers(attrs["where"], b.meta)
+	return out
 }
 
 // chart data (`labels: a, b` + `Series: 1, 2`, or `Label: value`) becomes a table.
 func (b *builder) chart(body string, attrs map[string]string) {
 	if attrs["src"] != "" {
-		b.csvTable("", attrs)
+		b.chartFile(attrs)
 		return
 	}
 	var labels []string
@@ -328,14 +309,34 @@ func (b *builder) chart(body string, attrs map[string]string) {
 	if labels != nil {
 		rows = append([][]string{append([]string{""}, labels...)}, rows...)
 	}
-	b.add(item{tbl: limitTable(rows)})
+	b.add(item{tbl: limitTable(rows, false)})
 }
 
-// limitTable keeps a slide table readable: at most 15 rows and 8 columns.
+// chartFile shows the rows a chart reads from a CSV or Excel file.
+func (b *builder) chartFile(attrs map[string]string) {
+	attrs = b.query(attrs)
+	t, err := fences.Load(b, attrs)
+	if err == nil {
+		t, err = fences.Query(t, attrs, true)
+	}
+	if err != nil {
+		b.note("[chart: "+err.Error()+"]", false)
+		return
+	}
+	if len(t.Header) > 0 {
+		b.add(item{tbl: limitTable(append([][]string{t.Header}, t.Rows...), false)})
+	}
+}
+
+// limitTable keeps a slide table readable: at most 15 rows, the total among them, and 8 columns.
 // shortcut: bigger tables are cut, not split over slides; split them if users hit it.
-func limitTable(rows [][]string) [][]string {
+func limitTable(rows [][]string, total bool) [][]string {
 	if len(rows) > 15 {
-		rows = rows[:15]
+		last := rows[len(rows)-1]
+		rows = slices.Clone(rows[:15])
+		if total {
+			rows[14] = last
+		}
 	}
 	out := make([][]string, len(rows))
 	for i, r := range rows {
@@ -421,7 +422,7 @@ func (b *builder) markdown(src string, center bool) {
 					}
 					rows = append(rows, row)
 				}
-				b.add(item{tbl: limitTable(rows)})
+				b.add(item{tbl: limitTable(rows, false)})
 			}
 		}
 	}

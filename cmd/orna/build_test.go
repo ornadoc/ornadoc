@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -59,5 +60,39 @@ func TestVersionString(t *testing.T) {
 	version = "v9.9.9"
 	if v := versionString(); v != "v9.9.9" {
 		t.Errorf("versionString() = %q, want the release version", v)
+	}
+}
+
+// Next to a document someone else made, doc.html may be a symlink to any file:
+// only an output the user names may follow it.
+func TestDefaultOutputIsNotALink(t *testing.T) {
+	t.Setenv("ORNA_CONFIG", "")
+	t.Setenv("ORNA_PLUGINS", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	victim := write(t, t.TempDir(), "victim", "mine")
+	write(t, ".", "doc.orna", "# Doc\n")
+	os.Mkdir("site", 0o755)
+	write(t, "site", "index.orna", "# Home\n")
+	outside := t.TempDir()
+	if err := errors.Join(os.Symlink(victim, "doc.html"), os.Symlink(outside, "dist")); err != nil {
+		t.Skip(err)
+	}
+	for _, in := range []string{"doc.orna", "site"} {
+		err := runBuild(in, "", buildOptions{}, newReport(io.Discard))
+		if err == nil || !strings.Contains(err.Error(), "symbolic link") {
+			t.Errorf("%s: want symbolic link, got %v", in, err)
+		}
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "mine" {
+		t.Errorf("the file outside became %q", b)
+	}
+	if files, _ := os.ReadDir(outside); len(files) > 0 {
+		t.Errorf("wrote %v outside", files)
+	}
+	for in, out := range map[string]string{"doc.orna": "doc.html", "site": "dist"} {
+		if err := runBuild(in, "", buildOptions{out: out}, newReport(io.Discard)); err != nil {
+			t.Errorf("control: -o %s: %v", out, err)
+		}
 	}
 }

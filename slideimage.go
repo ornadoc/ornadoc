@@ -10,8 +10,6 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
-	"os"
-	"path/filepath"
 	"regexp"
 )
 
@@ -55,8 +53,8 @@ func DrawSlides(page []byte, width, height float64, baseDir, rootDir string) ([]
 	page = withDesktopFont(page)
 	w, h := int(math.Round(width)), int(math.Round(height))
 	framed := func(n int) []byte { return BeforeBodyEnd(page, fmt.Sprintf(slideFrameHTML, w, h, n)) }
-	window := []string{fmt.Sprintf("--window-size=%d,%d", w, h+200), "--force-prefers-reduced-motion"} // animations show their final state
-	dom, err := chromeOutput(framed(1), baseDir, rootDir, append(window, "--dump-dom")...)
+	window := fmt.Sprintf("--window-size=%d,%d", w, h+200)
+	dom, err := chromeOutput(framed(1), baseDir, rootDir, window, "--force-prefers-reduced-motion", "--dump-dom")
 	if err != nil {
 		return nil, err
 	}
@@ -68,20 +66,11 @@ func DrawSlides(page []byte, width, height float64, baseDir, rootDir string) ([]
 	if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), &links); err != nil {
 		return nil, fmt.Errorf("slide links: %w", err)
 	}
-	dir, err := os.MkdirTemp("", "orna-slides-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(dir)
 	out := make([]SlideImage, len(links))
 	for i := range links {
-		file := filepath.Join(dir, fmt.Sprintf("%d.png", i+1))
-		if err := runChrome(framed(i+1), baseDir, rootDir, file, append(window, "--screenshot="+file, "--force-device-scale-factor=2", "--hide-scrollbars")...); err != nil {
-			return nil, fmt.Errorf("slide %d: %w", i+1, err)
-		}
-		data, err := os.ReadFile(file)
+		data, err := screenshot(framed(i+1), baseDir, rootDir, window)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("slide %d: %w", i+1, err)
 		}
 		if data, err = cropPNG(data, image.Rect(0, 0, 2*w, 2*h)); err != nil {
 			return nil, fmt.Errorf("slide %d: %w", i+1, err)

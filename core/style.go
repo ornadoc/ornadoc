@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // Property converts one attribute value into CSS declarations ("prop:value").
@@ -34,10 +35,10 @@ func RegisterPlain(names ...string) {
 }
 
 // ImageURL accepts `hero.jpg`, `url(hero.jpg)` or `url("hero.jpg")`.
-func ImageURL(v string) (string, error) { return CSSURL(imagePath(v)) }
+func ImageURL(v string) (string, error) { return CSSURL(ImagePath(v)) }
 
-// imagePath is the address in a value ImageURL accepts.
-func imagePath(v string) string {
+// ImagePath is the address in a value ImageURL accepts.
+func ImagePath(v string) string {
 	v = strings.TrimSpace(v)
 	if strings.HasPrefix(strings.ToLower(v), "url(") && strings.HasSuffix(v, ")") {
 		v = strings.Trim(v[4:len(v)-1], `"' `)
@@ -115,7 +116,8 @@ func balanced(v string) bool {
 func CSSURL(v string) (string, error) {
 	v = strings.TrimSpace(v)
 	lower := strings.ToLower(v)
-	if strings.ContainsAny(v, "\"'()\\<>\n") || (strings.Contains(lower, ":") &&
+	// A line end would end the string in CSS, and let what follows add rules.
+	if strings.ContainsAny(v, "\"'()\\<>") || strings.ContainsFunc(v, unicode.IsControl) || (strings.Contains(lower, ":") &&
 		!strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://")) {
 		return "", fmt.Errorf("unsafe image URL %q", v)
 	}
