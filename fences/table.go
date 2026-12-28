@@ -84,9 +84,9 @@ const tableCSS = `.orna-table{margin:1.2em 0;border:1px solid var(--border);bord
 .orna-table th>button::after{content:" \2195";opacity:.35}.orna-table th[aria-sort=ascending]>button::after{content:" \2191";opacity:1}
 .orna-table th[aria-sort=descending]>button::after{content:" \2193";opacity:1}
 .orna-table .orna-num{text-align:right;font-variant-numeric:tabular-nums}.orna-table th.orna-num>button{text-align:right}
-.orna-table .orna-subtotal td,.orna-table tfoot td{font-weight:700;background:var(--surface-2)}.orna-table tfoot td{border-top:2px solid var(--border)}
+.orna-table .orna-subtotal td,.orna-table tfoot td{font-weight:700;background:var(--surface-2)}.orna-table tfoot td{border-top:2px solid var(--border);position:sticky;bottom:0}
 .orna-table-count{padding:6px 12px;font-size:.8em;color:var(--muted)}
-@media print{.orna-table tfoot{display:table-row-group}.orna-table-search{display:none}.orna-table-scroll{max-height:none;overflow:visible}.orna-table th>button::after{content:""}}`
+@media print{.orna-table tfoot{display:table-row-group}.orna-table tfoot td{position:static}.orna-table-search{display:none}.orna-table-scroll{max-height:none;overflow:visible}.orna-table th>button::after{content:""}}`
 
 // tableJS makes every .orna-table sortable (numbers sort numerically) and searchable.
 const tableJS = `document.querySelectorAll(".orna-table").forEach(function(box){

@@ -51,8 +51,8 @@ func drawPie(w *strings.Builder, d chartData, colors []string, donut, below bool
 			}
 			continue
 		}
-		fmt.Fprintf(w, `<rect x="%g" y="%.1f" width="14" height="14" rx="3" fill="%s"/><text x="%g" y="%.1f" font-size="13">%s (%.0f%%)</text>`,
-			chartW*.65, ly, c, chartW*.65+22, ly+12, fitText(d.labels[i], int(math.Floor((chartW*.35-26)/charW))-7), frac*100)
+		fmt.Fprintf(w, `<rect x="%g" y="%.1f" width="14" height="14" rx="3" fill="%s"/><text x="%g" y="%.1f" font-size="13">%s (%s)</text>`,
+			chartW*.65, ly, c, chartW*.65+22, ly+12, fitText(d.labels[i], int(math.Floor((chartW*.35-26)/charW))-7), percent(frac, 1))
 	}
 	return nil
 }

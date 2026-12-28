@@ -96,8 +96,14 @@ func decimalComma(rows [][]string, assumed bool) bool {
 // Num reads a cell of the table: Blank if it has no value. Wrong grouping
 // (1,23,4) stays as it is, so it is an error.
 func (t Table) Num(s string) (float64, error) {
+	x, _, err := t.read(s)
+	return x, err
+}
+
+// read is Num, and the digits that the number was read from.
+func (t Table) read(s string) (x float64, digits string, err error) {
 	if IsBlank(s) {
-		return Blank, nil
+		return Blank, "", nil
 	}
 	n := bareNum(s)
 	if t.CommaDecimal {
@@ -105,20 +111,12 @@ func (t Table) Num(s string) (float64, error) {
 			n = noPoints.Replace(n)
 		}
 		if strings.Contains(n, ".") {
-			return 0, fmt.Errorf("%q is not a number like the others in the file, which have a decimal comma", s)
+			return 0, "", fmt.Errorf("%q is not a number like the others in the file, which have a decimal comma", s)
 		}
 		n = strings.Replace(n, ",", ".", 1)
 	} else if strings.ContainsAny(n, ", ") && commaGroupsRe.MatchString(n) {
 		n = noCommas.Replace(n)
 	}
-	return toNum(s, n)
-}
-
-// Clean drops the noise of binary fractions: 0.1+0.2 is 0.3, not 0.30000000000000004.
-func Clean(v float64) float64 {
-	c, err := strconv.ParseFloat(strconv.FormatFloat(v, 'g', 12, 64), 64)
-	if err != nil {
-		return v
-	}
-	return c
+	x, err = toNum(s, n)
+	return x, n, err
 }

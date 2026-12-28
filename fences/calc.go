@@ -3,7 +3,6 @@ package fences
 import (
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 
@@ -28,20 +27,20 @@ const (
 )
 
 func calculate(c *core.Context, formulas map[string]string) (map[string]core.Calculated, error) {
-	r := &calculator{c: c, formulas: formulas, done: map[string]core.Calculated{}, texts: map[string]bool{}, tables: map[string]data.Table{}}
+	r := &calculator{c: c, formulas: formulas, done: map[string]data.Value{}, out: map[string]core.Calculated{}, tables: map[string]data.Table{}}
 	for _, name := range slices.Sorted(maps.Keys(formulas)) { // the same error first on every run
 		if _, err := r.value(name); err != nil {
 			return nil, err
 		}
 	}
-	return r.done, nil
+	return r.out, nil
 }
 
 type calculator struct {
 	c        *core.Context
 	formulas map[string]string
-	done     map[string]core.Calculated
-	texts    map[string]bool // results that are text
+	done     map[string]data.Value      // exact, for other formulas
+	out      map[string]core.Calculated // what the page gets
 	tables   map[string]data.Table
 	open     []string // formulas being worked out, to stop cycles
 	cells    int
@@ -51,7 +50,7 @@ type calculator struct {
 func (r *calculator) value(name string) (data.Value, error) {
 	name = strings.ToLower(name)
 	if v, ok := r.done[name]; ok {
-		return data.Value{Num: v.Value, Text: v.Text, IsText: r.texts[name]}, nil
+		return v, nil
 	}
 	src, ok := r.formulas[name]
 	if !ok {
@@ -59,7 +58,7 @@ func (r *calculator) value(name string) (data.Value, error) {
 		if s == "" {
 			return data.Value{}, fmt.Errorf("unknown name %q (put spaces around a minus sign)", name)
 		}
-		x, err := data.ParseNum(s)
+		x, err := data.Table{}.Exact(s) // also $1,200, as in a file
 		if err != nil {
 			return data.Value{Text: s, IsText: true}, nil
 		}
@@ -86,14 +85,11 @@ func (r *calculator) value(name string) (data.Value, error) {
 		}
 		return v, fmt.Errorf("calc %s: %w", name, err)
 	}
-	out := core.Calculated{Value: v.Num, Text: v.Text}
-	if v.IsText {
-		out.Value = math.NaN()
-		r.texts[name] = true
-	} else {
-		out.Text = format.Round(v.Num)
+	out := core.Calculated{Value: data.Float(v.Num), Text: v.Text}
+	if !v.IsText {
+		out.Text = format.Exact(v.Num)
 	}
-	r.done[name] = out
+	r.done[name], r.out[name] = v, out
 	return v, nil
 }
 

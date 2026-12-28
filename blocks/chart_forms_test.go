@@ -31,6 +31,8 @@ func TestChartForms(t *testing.T) {
 		{"funnel from zero", "funnel\nVisits: 0\nTrials: 0", map[string]int{">0<": 2, "%": 0}},
 		{"heatmap", "heatmap colors:#123456\nlabels: Mon, Tue\nAM: 1, 5\nPM: , 3", map[string]int{"<title>": 3, `fill="#123456"`: 8, "<title>AM, Tue: 5<": 1}},
 		{"heatmap without values in a row", "heatmap\nlabels: a, b\nX: ,\nY: 1, 2", map[string]int{"<title>": 2}},
+		{"halves round up on a pie", "pie\nA: 1\nB: 7", map[string]int{"A (13%)": 1, "B (88%)": 1}},
+		{"and in its legend", "donut legend:bottom\nA: 1\nB: 7", map[string]int{"A (13%)": 1, "B (88%)": 1}},
 		{"heatmap of equal values", "heatmap\nlabels: a, b\nX: 2, 2", map[string]int{`fill-opacity="1.00"`: 3}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -72,7 +72,7 @@ func pieLegend(d chartData, colors []string) string {
 	}
 	var items strings.Builder
 	for i, v := range d.series[0].values {
-		items.WriteString(swatchItem(color(colors, i), fmt.Sprintf("%s (%.0f%%)", d.labels[i], v/total*100)))
+		items.WriteString(swatchItem(color(colors, i), d.labels[i]+" ("+percent(v, total)+")"))
 	}
 	return legendList(items.String())
 }

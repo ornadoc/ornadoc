@@ -41,7 +41,7 @@ func (c *chart) steps() ([]stepBar, error) {
 		if v < 0 {
 			fill = c.colors[1]
 		}
-		next := data.Clean(run + v)
+		next := data.Add(run, v)
 		bars[i] = stepBar{run, next, v, fill, false}
 		run = next
 	}

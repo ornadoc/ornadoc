@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/ornadoc/ornadoc/data"
 )
 
 // Calculated is the result of a formula in calc:. {{ .name }} prints Text, and
@@ -127,7 +129,7 @@ func number(v any) (float64, error) {
 	case float64:
 		return x, nil
 	case string:
-		if n, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil {
+		if n, err := (data.Table{}).Num(x); err == nil && !math.IsNaN(n) { // also $1,200
 			return n, nil
 		}
 	}

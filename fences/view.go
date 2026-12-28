@@ -3,7 +3,6 @@ package fences
 import (
 	"fmt"
 	"html"
-	"math"
 	"strings"
 
 	"github.com/ornadoc/ornadoc/core"
@@ -91,11 +90,11 @@ func newView(t data.Table, attrs map[string]string) (*view, error) {
 				return nil, fmt.Errorf("total: %w", err)
 			}
 			f := formats[c]
-			cells[c].text = f.Round(x)
+			cells[c].text = f.Exact(x)
 			if how == "count" {
-				cells[c].text = data.Num(x)
-			} else if attrs["format"] == "" && how != "average" && !math.IsNaN(x) {
-				cells[c].text = data.Num(x) // a sum has the decimals of its cells
+				cells[c].text = data.Text(x)
+			} else if attrs["format"] == "" && how != "average" && x.Valid {
+				cells[c].text = data.Text(x) // a sum has the decimals of its cells
 			}
 		}
 		return cells, nil
@@ -172,11 +171,11 @@ func formatCell(t data.Table, row []string, c int, text string, formats map[int]
 	if !ok || data.IsBlank(text) {
 		return viewCell{text: text}, nil
 	}
-	x, err := t.Cell(row, c)
+	x, err := t.Exact(text)
 	if err != nil {
-		return viewCell{}, fmt.Errorf("format: %w", err)
+		return viewCell{}, fmt.Errorf("format: row %q, column %q: %w", row[0], t.Header[c], err)
 	}
-	return viewCell{text: f.Round(x), value: data.Num(x)}, nil
+	return viewCell{text: f.Exact(x), value: data.Text(x)}, nil
 }
 
 // entries splits "Value: $0,0; Rate: 0%" into names and what they get. A

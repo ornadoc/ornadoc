@@ -34,7 +34,7 @@ func TestEval(t *testing.T) {
 		Value: func(name string) (Value, error) {
 			switch name {
 			case "goal":
-				return Value{Num: 1000}, nil
+				return Value{Num: FromFloat(1000)}, nil
 			case "month":
 				return Value{Text: "Nov", IsText: true}, nil
 			}
@@ -67,7 +67,7 @@ func TestEval(t *testing.T) {
 		"change(deals.Value (k$) where Stage = Lost)":           math.NaN(),
 	} {
 		v, err := Eval(src, env)
-		if err != nil || v.IsText || v.Num != want && !(math.IsNaN(want) && math.IsNaN(v.Num)) {
+		if err != nil || v.IsText || Float(v.Num) != want && !(math.IsNaN(want) && math.IsNaN(Float(v.Num))) {
 			t.Errorf("%s = %v, %v, want %v", src, v, err, want)
 		}
 	}

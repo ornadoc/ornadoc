@@ -28,7 +28,7 @@ func TestChartLegendBottom(t *testing.T) {
 		{"scatter", "scatter legend:bottom\n" + long + ": 1 2\nB: 2 3",
 			[]string{"<span>" + escaped + "</span>"}, []string{"…", ">B</text>"}},
 		{"donut lists every slice", "donut legend:bottom colors:\"red,blue\"\n" + slices,
-			[]string{"<span>Slice 40 (2%)</span>", `<i style="background:red">`}, []string{"more</text>", "Slice 1 (2%)</text>"}},
+			[]string{"<span>Slice 40 (3%)</span>", `<i style="background:red">`}, []string{"more</text>", "Slice 1 (2%)</text>"}},
 		{"one short series needs no legend", "bar legend:bottom\nA: 1", nil, []string{`<ul class="orna-legend">`}},
 		{"off by default", "bar\n" + long + ": 1\nB: 2", []string{"…", `viewBox="0 0 640 340"`}, []string{`<ul class="orna-legend">`}},
 	} {

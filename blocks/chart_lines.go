@@ -130,7 +130,7 @@ func (c *chart) statGroups() []statGroup {
 				if math.IsNaN(totals[i]) {
 					totals[i] = v
 				} else if !math.IsNaN(v) {
-					totals[i] += v
+					totals[i] = data.Add(totals[i], v)
 				}
 			}
 			continue

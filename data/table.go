@@ -2,10 +2,11 @@ package data
 
 import (
 	"fmt"
-	"math"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 // MaxCells caps rows x columns, counting the empty cells that pad short rows,
@@ -84,6 +85,9 @@ func (t Table) with(header []string, rows [][]string) Table {
 func (t Table) Index(name string) (int, error) {
 	name = strings.TrimSpace(name)
 	if c := slices.Index(t.Header, name); c >= 0 {
+		if slices.Contains(t.Header[c+1:], name) {
+			return 0, fmt.Errorf("two columns are named %q: rename one in the file", name)
+		}
 		return c, nil
 	}
 	return 0, fmt.Errorf("no column %q (columns: %s)", name, strings.Join(t.Header, ", "))
@@ -134,16 +138,16 @@ func (t Table) Cell(row []string, c int) (float64, error) {
 	return x, nil
 }
 
-// Numbers returns the values of a column that are not blank.
-func (t Table) Numbers(c int) ([]float64, error) {
-	out := make([]float64, 0, len(t.Rows))
+// values returns the values of a column that are not blank.
+func (t Table) values(c int) ([]decimal.Decimal, error) {
+	out := make([]decimal.Decimal, 0, len(t.Rows))
 	for _, r := range t.Rows {
-		x, err := t.Cell(r, c)
+		x, err := t.Exact(r[c])
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("row %q, column %q: %w", r[0], t.Header[c], err)
 		}
-		if !math.IsNaN(x) {
-			out = append(out, x)
+		if x.Valid {
+			out = append(out, x.Decimal)
 		}
 	}
 	return out, nil
@@ -167,37 +171,49 @@ func (t Table) IsNumeric(c int) bool {
 // Aggregates are the names Aggregate knows.
 const Aggregates = "sum, count, average, median, min, max"
 
-// Aggregate turns values into one. Without values the sum and the count are 0, the others Blank.
+// Aggregate turns the values of a chart into one. Without values the sum and
+// the count are 0, the others Blank.
 func Aggregate(how string, v []float64) (float64, error) {
+	values := make([]decimal.Decimal, len(v))
+	for i, x := range v {
+		values[i] = FromFloat(x).Decimal
+	}
+	x, err := aggregate(how, values)
+	return Float(x), err
+}
+
+func aggregate(how string, v []decimal.Decimal) (Exact, error) {
 	how = strings.ToLower(strings.TrimSpace(how))
 	switch how {
 	case "sum", "average", "avg", "median", "min", "max", "count":
 	default:
-		return 0, fmt.Errorf("unknown %q (use %s)", how, Aggregates)
+		return Exact{}, fmt.Errorf("unknown %q (use %s)", how, Aggregates)
 	}
-	sum := 0.0
-	for _, x := range v {
-		sum += x
-	}
+	count := decimal.NewFromInt(int64(len(v)))
 	switch {
-	case how == "sum":
-		return Clean(sum), nil
 	case how == "count":
-		return float64(len(v)), nil
-	case len(v) == 0:
-		return Blank, nil
-	case how == "median":
-		s := slices.Sorted(slices.Values(v))
-		if n := len(s); n%2 == 0 {
-			return Clean((s[n/2-1] + s[n/2]) / 2), nil
-		}
-		return s[len(s)/2], nil
+		return exact(count), nil
+	case len(v) == 0 && how != "sum":
+		return Exact{}, nil
 	case how == "min":
-		return slices.Min(v), nil
+		return exact(slices.MinFunc(v, decimal.Decimal.Cmp)), nil
 	case how == "max":
-		return slices.Max(v), nil
+		return exact(slices.MaxFunc(v, decimal.Decimal.Cmp)), nil
+	case how == "median":
+		s := slices.SortedFunc(slices.Values(v), decimal.Decimal.Cmp)
+		if n := len(s); n%2 == 0 {
+			return calc('/', exact(s[n/2-1].Add(s[n/2])), exact(decimal.NewFromInt(2))), nil
+		}
+		return exact(s[len(s)/2]), nil
 	}
-	return Clean(sum / float64(len(v))), nil
+	sum := decimal.Zero
+	for _, x := range v {
+		sum = sum.Add(x)
+	}
+	if how == "sum" {
+		return limit(sum), nil
+	}
+	return calc('/', exact(sum), exact(count)), nil
 }
 
 // Group makes one row of all rows with the same first cell, in the order they
@@ -206,7 +222,7 @@ func (t Table) Group(how string) (Table, error) {
 	if how == "" {
 		return t, nil
 	}
-	if _, err := Aggregate(how, nil); err != nil {
+	if _, err := aggregate(how, nil); err != nil {
 		return t, err
 	}
 	var order []string
@@ -221,25 +237,21 @@ func (t Table) Group(how string) (Table, error) {
 	for _, name := range order {
 		row := []string{name}
 		for c := 1; c < len(t.Header); c++ {
-			x, err := t.with(t.Header, groups[name]).aggregate(how, c)
+			x, err := t.with(t.Header, groups[name]).Total(how, c)
 			if err != nil {
 				return t, err
 			}
-			cell := ""
-			if !math.IsNaN(x) {
-				cell = Num(x)
-			}
-			row = append(row, cell)
+			row = append(row, Text(x))
 		}
 		out = append(out, row)
 	}
 	g := t.with(t.Header, out)
-	g.CommaDecimal = false // Num writes a point
+	g.CommaDecimal = false // Text writes a point
 	return g, nil
 }
 
-// aggregate works on one column; count also counts text.
-func (t Table) aggregate(how string, c int) (float64, error) {
+// Total turns a column into one value with sum, average... count also counts text.
+func (t Table) Total(how string, c int) (Exact, error) {
 	if strings.EqualFold(strings.TrimSpace(how), "count") {
 		n := 0
 		for _, r := range t.Rows {
@@ -247,17 +259,14 @@ func (t Table) aggregate(how string, c int) (float64, error) {
 				n++
 			}
 		}
-		return float64(n), nil
+		return exact(decimal.NewFromInt(int64(n))), nil
 	}
-	v, err := t.Numbers(c)
+	v, err := t.values(c)
 	if err != nil {
-		return 0, err
+		return Exact{}, err
 	}
-	return Aggregate(how, v)
+	return aggregate(how, v)
 }
-
-// Total is Aggregate over a column.
-func (t Table) Total(how string, c int) (float64, error) { return t.aggregate(how, c) }
 
 // Cond is a test of a row: every part of "Stage = Won and Value > 1000" must hold.
 type Cond []test
@@ -265,8 +274,7 @@ type Cond []test
 type test struct {
 	column    int
 	op, value string
-	num       float64 // value as a number, if numeric
-	numeric   bool
+	num       Exact // value as a number, if it is one
 }
 
 var (
@@ -283,15 +291,18 @@ func (t Table) Cond(s string) (Cond, error) {
 		if m == nil {
 			return nil, fmt.Errorf("condition %q: write it like `Stage = Won` or `Value > 1000 and Region != EU`", part)
 		}
+		if strings.ContainsAny(m[3][:min(1, len(m[3]))], "=<>!") {
+			return nil, fmt.Errorf("condition %q: use =, !=, <, <=, > or >=", part)
+		}
 		c, err := t.Index(m[1])
 		if err != nil {
 			return nil, err
 		}
 		x := test{column: c, op: m[2], value: m[3]}
-		if n, err := (Table{}).Num(m[3]); err == nil && !math.IsNaN(n) {
-			x.num, x.numeric = n, true
+		if n, err := (Table{}).Exact(m[3]); err == nil {
+			x.num = n
 		}
-		if !x.numeric && !dateRe.MatchString(x.value) && x.op != "=" && x.op != "!=" {
+		if !x.num.Valid && !dateRe.MatchString(x.value) && x.op != "=" && x.op != "!=" {
 			return nil, fmt.Errorf("condition %q: %s compares numbers and dates like 2026-12-31, not %q", part, x.op, x.value)
 		}
 		out = append(out, x)
@@ -316,22 +327,16 @@ func (t Table) Match(c Cond, row []string) (bool, error) {
 func (t Table) test(x test, row []string) (bool, error) {
 	cell := row[x.column]
 	order := strings.Compare(cell, x.value) // for dates
-	n, err := t.Num(cell)
+	n, err := t.Exact(cell)
 	switch {
-	case x.numeric && err == nil && !math.IsNaN(n):
-		order = 0
-		if n != x.num {
-			order = 1
-			if n < x.num {
-				order = -1
-			}
-		}
+	case x.num.Valid && err == nil && n.Valid:
+		order = n.Decimal.Cmp(x.num.Decimal)
 	case x.op == "=" || x.op == "!=":
 		same := strings.EqualFold(cell, x.value) || x.value == "" && IsBlank(cell)
 		return same == (x.op == "="), nil
 	case IsBlank(cell):
 		return false, nil // no value is neither more nor less
-	case x.numeric || !dateRe.MatchString(cell):
+	case x.num.Valid || !dateRe.MatchString(cell):
 		return false, fmt.Errorf("row %q, column %q: %q cannot be compared with %s %s", row[0], t.Header[x.column], cell, x.op, x.value)
 	}
 	switch x.op {

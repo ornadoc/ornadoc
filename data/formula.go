@@ -3,16 +3,16 @@ package data
 import (
 	"errors"
 	"fmt"
-	"math"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 // Value is the result of a formula: a number, or the text of a cell.
 type Value struct {
-	Num    float64
+	Num    Exact // not Valid is "n/a"
 	Text   string
 	IsText bool
 }
@@ -39,7 +39,7 @@ var (
 //
 //	sum(deals.Value where Stage = Won) / goal * 100
 //
-// Dividing by zero, or by a value that is not there, gives Blank ("n/a").
+// Dividing by zero, or by a value that is not there, gives no value ("n/a").
 func Eval(src string, env Env) (Value, error) {
 	p := &formula{rest: strings.TrimSpace(src), env: env}
 	v, err := p.sum()
@@ -48,12 +48,6 @@ func Eval(src string, env Env) (Value, error) {
 	}
 	if p.rest != "" {
 		return Value{}, fmt.Errorf("cannot read %q", p.rest)
-	}
-	if !v.IsText {
-		v.Num = Clean(v.Num)
-		if math.IsInf(v.Num, 0) {
-			v.Num = Blank
-		}
 	}
 	return v, nil
 }
@@ -89,19 +83,7 @@ func (p *formula) chain(ops string, term func() (Value, error)) (Value, error) {
 		if v.IsText || w.IsText {
 			return v, fmt.Errorf("%q is text, not a number", v.Text+w.Text)
 		}
-		switch op {
-		case '+':
-			v.Num += w.Num
-		case '-':
-			v.Num -= w.Num
-		case '*':
-			v.Num *= w.Num
-		case '/':
-			if w.Num == 0 {
-				w.Num = Blank
-			}
-			v.Num /= w.Num
-		}
+		v.Num = calc(op, v.Num, w.Num)
 	}
 	return v, err
 }
@@ -120,7 +102,7 @@ func (p *formula) factor() (Value, error) {
 		if err == nil && v.IsText {
 			err = fmt.Errorf("%q is text, not a number", v.Text)
 		}
-		v.Num = -v.Num
+		v.Num.Decimal = v.Num.Decimal.Neg()
 		return v, err
 	case p.next("(") != 0:
 		v, err := p.sum()
@@ -131,7 +113,7 @@ func (p *formula) factor() (Value, error) {
 	}
 	if n := numberRe.FindString(p.rest); n != "" {
 		p.rest = strings.TrimSpace(p.rest[len(n):])
-		x, err := strconv.ParseFloat(n, 64)
+		x, err := Table{}.Exact(n)
 		return Value{Num: x}, err
 	}
 	name := nameRe.FindString(p.rest)
@@ -195,7 +177,7 @@ func (p *formula) call(fn, args string) (Value, error) {
 		if fn != "count" {
 			return Value{}, fmt.Errorf("name a column, like %s(%s.%s)", fn, name, t.Header[len(t.Header)-1])
 		}
-		return Value{Num: float64(len(t.Rows))}, nil
+		return Value{Num: exact(decimal.NewFromInt(int64(len(t.Rows))))}, nil
 	}
 	c, err := t.Index(column)
 	if err != nil {
@@ -216,12 +198,11 @@ func (p *formula) call(fn, args string) (Value, error) {
 		if last.IsText || before.IsText {
 			return Value{}, errors.New("the values are text, not numbers")
 		}
-		if before.Num == 0 {
-			return Value{Num: Blank}, nil
-		}
-		return Value{Num: (last.Num - before.Num) / math.Abs(before.Num) * 100}, nil
+		size := before.Num
+		size.Decimal = size.Decimal.Abs()
+		return Value{Num: calc('*', calc('/', calc('-', last.Num, before.Num), size), exact(decimal.NewFromInt(100)))}, nil
 	}
-	x, err := t.aggregate(fn, c)
+	x, err := t.Total(fn, c)
 	return Value{Num: x}, err
 }
 
@@ -241,9 +222,9 @@ func (t Table) at(which string, c int) (Value, error) {
 		i = len(cells) - 2
 	}
 	if i < 0 || i >= len(cells) {
-		return Value{Num: Blank}, nil
+		return Value{}, nil
 	}
-	x, err := t.Num(cells[i])
+	x, err := t.Exact(cells[i])
 	if err != nil {
 		return Value{Text: cells[i], IsText: true}, nil
 	}

@@ -7,7 +7,14 @@ import (
 	"html"
 	"math"
 	"strings"
+
+	"github.com/ornadoc/ornadoc/data"
 )
+
+// percent writes how much of the whole a part is, rounded like all results.
+func percent(part, whole float64) string {
+	return data.Percent.Round(part / whole * 100)
+}
 
 // drawFunnel draws the steps of a process as centered bars, with how much of the first step is left.
 func (c *chart) drawFunnel(w *strings.Builder) (frame, error) {
@@ -22,7 +29,7 @@ func (c *chart) drawFunnel(w *strings.Builder) (frame, error) {
 		top = math.Max(top, v)
 		texts[i] = c.format.Tick(v)
 		if i > 0 && vals[0] > 0 {
-			texts[i] += fmt.Sprintf(" (%.0f%%)", v/vals[0]*100)
+			texts[i] += " (" + percent(v, vals[0]) + ")"
 		}
 		longest = max(longest, len([]rune(texts[i])))
 	}
