@@ -1,6 +1,7 @@
 package fences
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -154,8 +155,9 @@ func TestCalcFilesAreDeps(t *testing.T) {
 }
 
 func TestFileCache(t *testing.T) {
-	c := &fileCache{files: map[fileID]*parsedFile{}, limit: 400}
-	one := []byte("A,B\nx,1\n")
+	c := &fileCache{files: map[core.FileHash]*parsedFile{}, limit: 400}
+	file := func(text string) core.File { return core.File{Data: []byte(text), Hash: sha256.Sum256([]byte(text))} }
+	one := file("A,B\nx,1\n")
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
@@ -171,7 +173,7 @@ func TestFileCache(t *testing.T) {
 		t.Error("the same file was read twice")
 	}
 	for i := range 20 {
-		if _, err := c.table([]byte(fmt.Sprintf("A,B\nx,%d\n", 100+i)), tableID{}); err != nil {
+		if _, err := c.table(file(fmt.Sprintf("A,B\nx,%d\n", 100+i)), tableID{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -181,7 +183,7 @@ func TestFileCache(t *testing.T) {
 	if tb, _ := c.table(one, tableID{}); tb.Rows[0][1] != "1" {
 		t.Error("an evicted file must be read again")
 	}
-	if _, err := c.table([]byte("not a zip"), tableID{excel: true}); err == nil {
+	if _, err := c.table(file("not a zip"), tableID{excel: true}); err == nil {
 		t.Error("want an error")
 	}
 }

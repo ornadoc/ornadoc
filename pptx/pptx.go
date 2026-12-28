@@ -75,9 +75,10 @@ func readDeck(src []byte, o core.Options, draw Draw) (*deck, error) {
 	if len(parts) > maxSlides {
 		return nil, fmt.Errorf("more than %d slides", maxSlides)
 	}
+	files := core.NewFiles(o)
 	var slides []*slide
 	for _, p := range parts {
-		s, err := buildSlide(p.Src, o, meta, front, draw)
+		s, err := buildSlide(p.Src, files, meta, front, draw)
 		if err != nil {
 			return nil, fmt.Errorf("slide at line %d: %w", p.Line, err)
 		}
@@ -85,7 +86,7 @@ func readDeck(src []byte, o core.Options, draw Draw) (*deck, error) {
 	}
 	var bg *picture
 	if img := meta["background-image"]; img != "" {
-		bg = (&builder{o: o}).localPicture(core.ImagePath(img))
+		bg = (&builder{files: files}).localPicture(core.ImagePath(img))
 	}
 	return &deck{meta["title"], slides, colors, bg, slideW, slideH}, nil
 }
@@ -513,11 +514,11 @@ func (b *builder) localPicture(dest string) *picture {
 	if ext != "png" && ext != "jpeg" && ext != "gif" {
 		return nil
 	}
-	data, err := core.ReadDocFile(b.o, dest)
+	f, err := b.files.File(dest)
 	if err != nil {
 		return nil
 	}
-	return decodePicture(data, ext)
+	return decodePicture(f.Data, ext)
 }
 
 func themeXML(c palette) string {

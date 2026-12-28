@@ -57,10 +57,12 @@ const (
 	maskNoValue = "<\x00no value>" // the same words written by the author, which stay
 )
 
-// work is what one page's templates, variables and tables of contents have spent, includes counted in.
+// work is what one page's templates, variables and tables of contents have spent, includes counted in,
+// and the files it has read.
 type work struct {
 	bytes, items, rangeBody int
 	deps                    Deps // files that calc: read, before the page has a Context
+	files                   *Files
 }
 
 func (w *work) spend(strs ...string) error {

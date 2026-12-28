@@ -98,7 +98,7 @@ func newContext(o Options, meta map[string]string) *Context {
 	if o.Root == "" {
 		o.Root = o.Dir
 	}
-	c := &Context{opts: o, meta: meta, used: map[string]bool{}, ids: map[string]bool{}, work: &work{}}
+	c := &Context{opts: o, meta: meta, used: map[string]bool{}, ids: map[string]bool{}, work: &work{files: NewFiles(o)}}
 	c.md = c.newMarkdown()
 	return c
 }
@@ -146,7 +146,7 @@ func RenderFile(path string) ([]byte, error) {
 // Prepare reads a document's front matter (merged with its .ornarc) and runs
 // its templates: the body is ready to render. line is the body's first line.
 func Prepare(src []byte, o Options) (meta map[string]string, body string, line int, err error) {
-	return prepare(src, o, &work{})
+	return prepare(src, o, &work{files: NewFiles(o)})
 }
 
 // prepare is Prepare spending from w, the page's template budget.
@@ -172,19 +172,10 @@ func prepare(src []byte, o Options, w *work) (meta map[string]string, body strin
 	return meta, body, line, nil
 }
 
-// ReadDocFile reads a file the document refers to, with the same limits as
-// its blocks: inside the document's folder (or Root), no hidden files.
-func ReadDocFile(o Options, name string) ([]byte, error) {
-	if o.Root == "" {
-		o.Root = o.Dir
-	}
-	return (&Context{opts: o}).ReadFile(name) // no Markdown needed to read a file
-}
-
 // RenderWith renders a full document with explicit options.
 func RenderWith(src []byte, o Options) (*Result, error) {
 	o.Config = ConfigPath(o.Config, o.Dir) // found once: config, custom.css and head hooks all need it
-	w := &work{}
+	w := &work{files: NewFiles(o)}
 	meta, body, bodyLine, err := prepare(src, o, w)
 	if err != nil {
 		return nil, err

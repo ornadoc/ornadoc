@@ -81,16 +81,16 @@ var (
 
 // builder turns one slide's Ornadoc source into a slide.
 type builder struct {
-	s    *slide
-	o    core.Options
-	meta map[string]string
+	s     *slide
+	files *core.Files // the deck's, so its slides read a file once
+	meta  map[string]string
 	// front is the deck's front matter, draw makes pictures of blocks (nil: text only).
 	front string
 	draw  Draw
 }
 
-func buildSlide(src string, o core.Options, meta map[string]string, front string, draw Draw) (*slide, error) {
-	b := &builder{s: &slide{}, o: o, meta: meta, front: front, draw: draw}
+func buildSlide(src string, files *core.Files, meta map[string]string, front string, draw Draw) (*slide, error) {
+	b := &builder{s: &slide{}, files: files, meta: meta, front: front, draw: draw}
 	if err := b.source(src, false); err != nil {
 		return nil, err
 	}
@@ -267,8 +267,8 @@ func (b *builder) csvTable(body string, attrs map[string]string) {
 	}
 }
 
-// ReadFile and Meta make the builder a fences.Source.
-func (b *builder) ReadFile(name string) ([]byte, error) { return core.ReadDocFile(b.o, name) }
+// File and Meta make the builder a fences.Source.
+func (b *builder) File(name string) (core.File, error) { return b.files.File(name) }
 
 // Meta returns a front matter value.
 func (b *builder) Meta(key string) string { return b.meta[key] }

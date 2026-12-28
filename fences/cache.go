@@ -1,11 +1,11 @@
 package fences
 
 import (
-	"crypto/sha256"
 	"slices"
 	"sync"
 	"sync/atomic"
 
+	"github.com/ornadoc/ornadoc/core"
 	"github.com/ornadoc/ornadoc/data"
 )
 
@@ -18,14 +18,12 @@ const (
 // parsed holds the files read last. A workbook behind ten charts, or on every
 // page of a site, is unzipped and parsed once. Files are known by their
 // content, so an edited one is read again.
-var parsed = &fileCache{files: map[fileID]*parsedFile{}, limit: maxCached}
-
-type fileID [sha256.Size]byte
+var parsed = &fileCache{files: map[core.FileHash]*parsedFile{}, limit: maxCached}
 
 type fileCache struct {
 	mu    sync.Mutex
-	files map[fileID]*parsedFile
-	order []fileID // the last used at the end
+	files map[core.FileHash]*parsedFile
+	order []core.FileHash // the last used at the end
 	limit int64
 }
 
@@ -42,18 +40,18 @@ type tableID struct {
 }
 
 // table returns the table in the content of a file. Callers must not change its rows.
-func (c *fileCache) table(raw []byte, id tableID) (data.Table, error) {
-	key := fileID(sha256.Sum256(raw))
+func (c *fileCache) table(file core.File, id tableID) (data.Table, error) {
+	key := file.Hash
 	c.mu.Lock()
 	f := c.files[key]
 	if f == nil {
 		f = &parsedFile{tables: map[tableID]data.Table{}}
 		c.files[key] = f
 	}
-	c.order = append(slices.DeleteFunc(c.order, func(k fileID) bool { return k == key }), key)
+	c.order = append(slices.DeleteFunc(c.order, func(k core.FileHash) bool { return k == key }), key)
 	c.mu.Unlock()
 
-	t, err := f.table(raw, id)
+	t, err := f.table(file.Data, id)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()

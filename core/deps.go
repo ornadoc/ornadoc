@@ -24,11 +24,11 @@ type PageRef struct {
 	Found bool
 }
 
-func (d *Deps) file(name string, data []byte) {
+func (d *Deps) file(name string, hash FileHash) {
 	if d.Files == nil {
 		d.Files = map[string]FileHash{}
 	}
-	d.Files[name] = sha256.Sum256(data)
+	d.Files[name] = hash
 }
 
 func (d *Deps) image(file string, found bool) {
@@ -69,8 +69,9 @@ func (d *Deps) Unchanged(o Options) bool {
 			}
 		}
 	}
+	files := NewFiles(o)
 	for name, hash := range d.Files {
-		if data, err := ReadDocFile(o, name); err != nil || sha256.Sum256(data) != hash {
+		if f, err := files.File(name); err != nil || f.Hash != hash {
 			return false
 		}
 	}

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"html"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -202,48 +201,20 @@ func (c *Context) Emoji(name string) (out string, ok bool, err error) {
 }
 
 // ReadFile reads a file referenced by the document (src:data.xlsx,
-// include:part.orna). Relative names resolve from the document's folder, names
-// starting with / from the root (the site root, or the document's folder).
-// Reads never leave the root, symlinks included, and never touch hidden
-// files or folders (.env, .git), which hold secrets.
+// include:part.orna), as Files.File does. Do not change the bytes: other blocks
+// of the page get the same ones.
 func (c *Context) ReadFile(name string) ([]byte, error) {
-	if c.opts.Dir == "" {
-		return nil, fmt.Errorf("cannot read %q: file references need a document file (not stdin)", name)
-	}
-	root, err := filepath.EvalSymlinks(c.opts.Root)
-	if err != nil {
-		return nil, err
-	}
-	full := filepath.Join(c.opts.Dir, filepath.FromSlash(name))
-	if strings.HasPrefix(name, "/") {
-		full = filepath.Join(c.opts.Root, filepath.FromSlash(name))
-	}
-	real, err := filepath.EvalSymlinks(full)
-	if err != nil {
-		return nil, fmt.Errorf("%q: file not found", name)
-	}
-	rel, err := filepath.Rel(root, real)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return nil, fmt.Errorf("%q is outside the document folder", name)
-	}
-	if hidden(filepath.Clean(filepath.FromSlash(name))) || hidden(rel) {
-		return nil, fmt.Errorf("%q is a hidden file; documents cannot read hidden files or folders", name)
-	}
-	data, err := os.ReadFile(real)
-	if err == nil {
-		c.deps.file(name, data)
-	}
-	return data, err
+	f, err := c.File(name)
+	return f.Data, err
 }
 
-// hidden reports whether any part of path starts with a dot (".." excepted).
-func hidden(path string) bool {
-	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
-		if strings.HasPrefix(part, ".") && part != "." && part != ".." {
-			return true
-		}
+// File is ReadFile with the hash of the content.
+func (c *Context) File(name string) (File, error) {
+	f, err := c.work.files.File(name)
+	if err == nil {
+		c.deps.file(name, f.Hash)
 	}
-	return false
+	return f, err
 }
 
 const (

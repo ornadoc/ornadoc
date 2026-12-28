@@ -6,13 +6,14 @@ import (
 	"path"
 	"strings"
 
+	"github.com/ornadoc/ornadoc/core"
 	"github.com/ornadoc/ornadoc/data"
 )
 
 // Source reads the files of a document and its settings: a *core.Context, or
 // the PowerPoint export.
 type Source interface {
-	ReadFile(name string) ([]byte, error)
+	File(name string) (core.File, error)
 	Meta(key string) string
 }
 
@@ -32,9 +33,9 @@ func load(s Source, attrs map[string]string, excel bool) (data.Table, error) {
 	if sheet != "" && !excel {
 		return data.Table{}, errors.New("sheet: works only with .xlsx files")
 	}
-	raw, err := s.ReadFile(src)
+	file, err := s.File(src)
 	if err != nil {
 		return data.Table{}, err
 	}
-	return parsed.table(raw, tableID{excel, sheet, delimiter})
+	return parsed.table(file, tableID{excel, sheet, delimiter})
 }

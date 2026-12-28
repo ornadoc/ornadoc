@@ -46,10 +46,10 @@ func BenchmarkWorkbookInTenBlocks(b *testing.B) {
 		b.Run(fmt.Sprintf("cached=%v", cached), func(b *testing.B) {
 			for range b.N {
 				limit := int64(maxCached)
-				parsed = &fileCache{files: map[fileID]*parsedFile{}, limit: limit}
+				parsed = &fileCache{files: map[core.FileHash]*parsedFile{}, limit: limit}
 				if !cached { // every block opens the file for itself
 					for range 10 {
-						parsed = &fileCache{files: map[fileID]*parsedFile{}, limit: limit}
+						parsed = &fileCache{files: map[core.FileHash]*parsedFile{}, limit: limit}
 						if _, err := core.RenderWith(src[:len(src)/10], core.Options{Dir: dir}); err != nil {
 							b.Fatal(err)
 						}
