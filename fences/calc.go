@@ -86,7 +86,10 @@ func (r *calculator) value(name string) (data.Value, error) {
 		return v, fmt.Errorf("calc %s: %w", name, err)
 	}
 	out := core.Calculated{Value: data.Float(v.Num), Text: v.Text}
-	if !v.IsText {
+	switch {
+	case v.Rounded && v.Num.Valid && pattern == "":
+		out.Text = data.Text(v.Num)
+	case !v.IsText:
 		out.Text = format.Exact(v.Num)
 	}
 	r.done[name], r.out[name] = v, out

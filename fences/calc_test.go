@@ -182,3 +182,20 @@ func TestMoneyInConditions(t *testing.T) {
 		t.Errorf("got %v, %s", err, out)
 	}
 }
+
+func TestCalcRoundUpDown(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"d.csv": "Name,Value\na,1200.5049\nb,0.4\n"})
+	for formula, want := range map[string]string{
+		"roundup(sum(d.Value), 3)":            "1200.905", // all decimals that were asked for, not two
+		"rounddown(2.9999, 3)":                "2.999",
+		"rounddown(sum(d.Value), 1) | $0,0.0": "$1,200.9",
+		"roundup(sum(d.Value), -2) | $0,0":    "$1,300",
+		"rounddown(2.9999, 3) / 3":            "1", // a new number: two decimals as before
+		"roundup(1 / 0, 3)":                   "n/a",
+	} {
+		if got, err := page(t, dir, "d.csv", formula); err != nil || got != want {
+			t.Errorf("%s: got %q, %v, want %q", formula, got, err, want)
+		}
+	}
+}

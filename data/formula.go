@@ -12,9 +12,10 @@ import (
 
 // Value is the result of a formula: a number, or the text of a cell.
 type Value struct {
-	Num    Exact // not Valid is "n/a"
-	Text   string
-	IsText bool
+	Num     Exact // not Valid is "n/a"
+	Text    string
+	IsText  bool
+	Rounded bool // by roundup or rounddown, so all its decimals were asked for
 }
 
 // Env is what a formula can name.
@@ -25,8 +26,9 @@ type Env struct {
 
 const (
 	maxFormulaDepth = 50 // parentheses in parentheses
+	maxPlaces       = 10 // decimals of roundup and rounddown
 	// Functions lists what a formula can call, for error messages.
-	Functions = Aggregates + ", first, last, previous, change"
+	Functions = Aggregates + ", first, last, previous, change, roundup, rounddown"
 )
 
 var (
@@ -83,7 +85,7 @@ func (p *formula) chain(ops string, term func() (Value, error)) (Value, error) {
 		if v.IsText || w.IsText {
 			return v, fmt.Errorf("%q is text, not a number", v.Text+w.Text)
 		}
-		v.Num = calc(op, v.Num, w.Num)
+		v = Value{Num: calc(op, v.Num, w.Num)}
 	}
 	return v, err
 }
@@ -116,6 +118,11 @@ func (p *formula) factor() (Value, error) {
 		x, err := Table{}.Exact(n)
 		return Value{Num: x}, err
 	}
+	return p.named()
+}
+
+// named reads a name from vars: or calc:, or a function.
+func (p *formula) named() (Value, error) {
 	name := nameRe.FindString(p.rest)
 	if name == "" {
 		if p.rest == "" {
@@ -126,6 +133,12 @@ func (p *formula) factor() (Value, error) {
 	p.rest = strings.TrimSpace(p.rest[len(name):])
 	if !strings.HasPrefix(p.rest, "(") {
 		return p.env.Value(name)
+	}
+	switch strings.ToLower(name) {
+	case "roundup":
+		return p.round(name, decimal.Decimal.RoundUp)
+	case "rounddown":
+		return p.round(name, decimal.Decimal.RoundDown)
 	}
 	end := closing(p.rest)
 	if end < 0 {
@@ -138,6 +151,34 @@ func (p *formula) factor() (Value, error) {
 		err = fmt.Errorf("%s(%s): %w", name, args, err)
 	}
 	return v, err
+}
+
+// round reads `(formula, decimals)`. Without decimals it rounds to a whole number.
+func (p *formula) round(name string, to func(decimal.Decimal, int32) decimal.Decimal) (Value, error) {
+	p.next("(")
+	v, err := p.sum()
+	if err != nil {
+		return v, err
+	}
+	places := Value{Num: exact(decimal.Zero)}
+	if p.next(",") != 0 {
+		if places, err = p.sum(); err != nil {
+			return v, err
+		}
+	}
+	n := places.Num.Decimal
+	switch {
+	case p.next(")") == 0:
+		return v, fmt.Errorf("write it like %s(won / goal, 2)", name)
+	case v.IsText:
+		return v, fmt.Errorf("%s: %q is text, not a number", name, v.Text)
+	case !places.Num.Valid || !n.IsInteger() || n.Abs().GreaterThan(decimal.NewFromInt(maxPlaces)):
+		return v, fmt.Errorf("%s: the decimals after the comma must be a whole number from -%d to %d", name, maxPlaces, maxPlaces)
+	case !v.Num.Valid:
+		return v, nil
+	}
+	// Cleaned first: 2 / 3 * 3 must not round down to 1.
+	return Value{Num: limit(to(clean(v.Num.Decimal), int32(n.IntPart()))), Rounded: true}, nil
 }
 
 // closing finds the ) of the ( that s starts with: names like "Revenue (k$)" have their own.

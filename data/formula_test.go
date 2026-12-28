@@ -299,3 +299,82 @@ func TestTwoColumnsWithOneName(t *testing.T) {
 		t.Errorf("the other columns work: %v, %v", v, err)
 	}
 }
+
+// roundup and rounddown give what ROUNDUP and ROUNDDOWN give in Excel.
+func TestRoundUpDown(t *testing.T) {
+	env := column(t, "10.10", "20.21")
+	env.Value = func(name string) (Value, error) {
+		if name == "month" {
+			return Value{Text: "Jun", IsText: true}, nil
+		}
+		return Value{Num: FromFloat(map[string]float64{"won": 142700, "goal": 120000, "none": Blank}[name])}, nil
+	}
+	na := math.NaN()
+	for args, want := range map[string][2]float64{
+		"2.1":                   {3, 2}, // no decimals if not named
+		"2.1, 0":                {3, 2},
+		"-2.1":                  {-3, -2}, // away from zero, and towards it
+		"3.14159, 3":            {3.142, 3.141},
+		"-3.14159, 1":           {-3.2, -3.1},
+		"1.001, 2":              {1.01, 1},
+		"1.5, 3":                {1.5, 1.5},
+		"7":                     {7, 7},
+		"0, 2":                  {0, 0},
+		"31415.92654, -2":       {31500, 31400},
+		"3, -1":                 {10, 0},
+		"-3, -1":                {-10, 0},
+		"0.3, -1":               {10, 0},
+		"1.1 * 3, 1":            {3.3, 3.3}, // 3.3000000000000003 as a float
+		"0.07 * 100":            {7, 7},
+		"1 / 3 * 3":             {1, 1}, // not 0.999...
+		"2 / 3 * 3":             {2, 2},
+		"won / goal * 100, 2":   {118.92, 118.91},
+		"won / goal * 100, 1+1": {118.92, 118.91},
+		"(won - goal) / 7, -3":  {4000, 3000},
+		"sum(d.V), 1":           {30.4, 30.3},
+		"sum(d.V where N = 1)":  {11, 10},
+		"none, 1":               {na, na},
+		"1 / 0":                 {na, na},
+		"12345678901234.561, 2": {12345678901234.57, 12345678901234.56},
+	} {
+		for i, fn := range []string{"roundup", "rounddown"} {
+			v, err := Eval(fn+"("+args+")", env)
+			if err != nil || !same(Float(v.Num), want[i]) {
+				t.Errorf("%s(%s) = %v, %v, want %v", fn, args, Float(v.Num), err, want[i])
+			}
+		}
+	}
+	for src, want := range map[string]float64{
+		"RoundUp(1.21, 1) + rounddown(1.29, 1)": 2.5,
+		"-roundup(1.2) * 2":                     -4,
+		"roundup(rounddown(1.29, 1))":           2,
+		"100 / roundup(2.5)":                    33.3333333333,
+	} {
+		if v, err := Eval(src, env); err != nil || Float(v.Num) != want {
+			t.Errorf("%s = %v, %v, want %v", src, Float(v.Num), err, want)
+		}
+	}
+	for src, want := range map[string]string{
+		"roundup(month)":       "is text",
+		"roundup(1, month)":    "decimals",
+		"roundup(1, 1.5)":      "decimals",
+		"roundup(1, none)":     "decimals",
+		"roundup(1,200)":       "decimals", // 1,200 is not a number in a formula
+		"roundup(1, -11)":      "decimals",
+		"roundup(1, 2, 3)":     "write it like roundup(",
+		"rounddown(1 2)":       "write it like rounddown(",
+		"rounddown(1.234, 2":   "write it like rounddown(",
+		"roundup()":            "cannot read",
+		"roundup(1, )":         "cannot read",
+		"roundup(sum(d.X), 1)": "no column",
+		"roundupp(1.234, 2)":   "roundup, rounddown",
+		"roundup(1.2) + month": "is text",
+		"rounddown(1.2) 5":     "cannot read",
+		"sum(roundup(d.V, 1))": "no column",
+		"roundup(d.V, 1)":      "write it like roundup(", // a column is not a number
+	} {
+		if v, err := Eval(src, env); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s = %v, %v, want an error with %q", src, Float(v.Num), err, want)
+		}
+	}
+}
