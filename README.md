@@ -62,7 +62,21 @@ See [`examples/demo.orna`](examples/demo.orna) and its output, [as a web page](h
 
 ## Install
 
-Download the binary for your system from the [releases page](https://github.com/ornadoc/ornadoc/releases) (Linux, macOS and Windows, on x86-64 and ARM), unpack it and put `orna` on your `PATH`. Or build it with Go 1.27+:
+On macOS and Linux:
+
+```sh
+curl -fsSL https://ornadoc.com/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://ornadoc.com/install.ps1 | iex
+```
+
+Run it again to update. To choose the folder or to uninstall, see [the FAQ](https://ornadoc.com/docs/faq/#uninstall).
+
+Or download the binary for your system from the [releases page](https://github.com/ornadoc/ornadoc/releases) (Linux, macOS and Windows, on x86-64 and ARM), unpack it and put `orna` on your `PATH`. Or build it with Go 1.27+:
 
 ```sh
 go install github.com/ornadoc/ornadoc/cmd/orna@latest
