@@ -39,11 +39,12 @@ cover: ## Tests with coverage; writes coverage.out and prints the total
 bench: ## Run the benchmarks
 	go test -run '^$$' -bench . -benchmem ./...
 
+# gofmt comes from the Go version in go.mod, as in CI: the one on PATH can be older and format differently.
 fmt: ## Format the code with gofmt
-	gofmt -w .
+	"$$(go env GOROOT)/bin/gofmt" -w .
 
 fmt-check: ## Fail if any file needs gofmt
-	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "These files need gofmt -w:"; echo "$$out"; exit 1; fi
+	@out=$$("$$(go env GOROOT)/bin/gofmt" -l .); if [ -n "$$out" ]; then echo "These files need gofmt -w:"; echo "$$out"; exit 1; fi
 
 vet: ## Run go vet
 	go vet ./...

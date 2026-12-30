@@ -53,10 +53,10 @@ func TestChartForms(t *testing.T) {
 		})
 	}
 	for src, want := range map[string]string{
-		"pie horizontal\nA: 1":           "unknown chart option",
-		"bar sideways\nA: 1":             "unknown chart option",
-		"radar\nA: 1":                    "waterfall, funnel, heatmap",
-		"bar line-series:Nope\n" + combo: `no series "Nope"`,
+		"pie horizontal\nA: 1":                               "unknown chart option",
+		"bar sideways\nA: 1":                                 "unknown chart option",
+		"radar\nA: 1":                                        "waterfall, funnel, heatmap",
+		"bar line-series:Nope\n" + combo:                     `no series "Nope"`,
 		"bar line-series:\"Sales, Costs, Margin\"\n" + combo: "leave one series",
 		"area right-axis:Margin\n" + combo:                   "does not work",
 		"bar horizontal right-axis:Margin\n" + combo:         "does not work",
