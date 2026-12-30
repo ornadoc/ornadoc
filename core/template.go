@@ -40,6 +40,9 @@ var templateRe = regexp.MustCompile(`\{\{-?\s*(if|range|with|\.|\$)`)
 // bareVarRe is a plain {{name}} variable, rendered later by the inline variable syntax.
 var bareVarRe = regexp.MustCompile(`\{\{-?\s*([A-Za-z][\w-]*)\s*-?\}\}`)
 
+// fieldRe matches a variable in a template action, such as .wonN.
+var fieldRe = regexp.MustCompile(`\.([A-Za-z_]\w*)`)
+
 // shortcut: inline code is found with a simple `x` / “x“ match; spans with longer backtick runs are not masked.
 var codeSpanRe = regexp.MustCompile("``[^`]*``|`[^`\n]*`")
 
@@ -220,6 +223,12 @@ func applyTemplate(body string, meta map[string]string, line int, w *work) (stri
 		}
 		if r, ok := calculated(meta, name); ok && (!math.IsNaN(r.Value) || r.Text == noNumber) {
 			data[name] = r // text from a file stays a string
+		}
+	}
+	// Front matter keys are lowercased, so .wonN must find wonN: too.
+	for _, m := range fieldRe.FindAllStringSubmatch(masked, -1) {
+		if v, ok := data[strings.ToLower(m[1])]; ok {
+			data[m[1]] = v
 		}
 	}
 	var out limitWriter

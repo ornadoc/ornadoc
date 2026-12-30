@@ -96,3 +96,25 @@ func TestFindChromePrefersHeadlessShell(t *testing.T) {
 		t.Errorf("ORNA_CHROME must win, got %q", got)
 	}
 }
+
+// A variable works in an inline label, and its value is still escaped there.
+func TestVariableInInlineLabel(t *testing.T) {
+	out, err := Render([]byte("---\nvars:\n  won: \"$5 <b>\"\n---\n:span[{{won}} of {{nope}}]{font-size:2rem}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := ">$5 &lt;b&gt; of {{nope}}</span>"; !strings.Contains(string(out), want) {
+		t.Errorf("want %q in %s", want, out)
+	}
+}
+
+// Front matter keys are lowercased, so {{wonN}} must find wonN: too.
+func TestVariableWithCapitals(t *testing.T) {
+	out, err := Render([]byte("---\ntitle: T\nvars:\n  wonN: 6\n---\n{{wonN}} :span[{{wonN}}] {{Title}} {{ if gt .wonN 5 }}yes{{ end }}{{ if .noN }}no{{ end }} {{ $.wonN }}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `<p>6 <span class="orna-span">6</span> {{Title}} yes 6</p>`; !strings.Contains(string(out), want) {
+		t.Errorf("want %q in %s", want, out)
+	}
+}

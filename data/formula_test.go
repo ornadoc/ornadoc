@@ -215,7 +215,7 @@ func TestInvalidFormulas(t *testing.T) {
 		"", " ", "+", "*2", "2 *", "2 +* 3", "()", "(", ")", "1)", "(1", "1 2", "1,000", "1.2.3", ".5", "2^3", "5%", "10 % 3", "$5", "1 = 1",
 		"sum", "sum d.V", "sum()", "sum(d)", "sum(d.)", "sum(.V", "sum(d.X)", "sum(d.V", "sum(d.V))", "sum(d.V) d", "sum(d.V, d.V)", "sum(1, 2)", "total(d.V)", "count()x",
 		"sum(d.V where)", "sum(d.V where )", "sum(d.V where V)", "sum(d.V where X = 1)", "sum(d.V where V > )", "sum(d.V where V > big)",
-		"sum(d.V where V > 1 and)", "sum(d.V where V > 1 or V < 0)", "sum(d.V where V => 1)", "sum(sum(d.V))", "unknown * 2", "'text'", `"1"`, "é", "1;2", "\x00",
+		"sum(d.V where V > 1 and)", "sum(d.V where V > 1 or)", "sum(d.V where V => 1)", "sum(sum(d.V))", "unknown * 2", "'text'", `"1"`, "é", "1;2", "\x00",
 	} {
 		if v, err := Eval(src, env); err == nil {
 			t.Errorf("%q = %v, want an error", src, v)
@@ -259,6 +259,12 @@ func TestWhere(t *testing.T) {
 		"Closed >= 2026-02-01":                  "BCE",
 		"Closed > 2026-01 and Closed < 2026-03": "AB",
 		"Code = 7":                              "AB",
+		"Stage = Won or Stage = Won & paid":     "ABE",
+		"Value < 0 OR Stage = won and Value > 100": "BE", // and binds tighter
+		`Stage = "Won & paid"`:                     "E",
+		`Stage = 'won' and Value > 100`:            "B",
+		`Stage = "Trial or demo" or Stage = 'Won'`: "AB", // or inside quotes is text
+		`Stage = ""`: "D",
 	} {
 		w, err := d.Where(cond)
 		got := ""
@@ -278,6 +284,7 @@ func TestWhere(t *testing.T) {
 		"Stage":              "write it like",
 		"= Won":              "write it like",
 		"Stage > Won":        "compares numbers and dates",
+		"Stage = Won or B":   "put quotes around",
 	} {
 		if _, err := d.Where(cond); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: want an error with %q, got %v", cond, want, err)
@@ -375,6 +382,25 @@ func TestRoundUpDown(t *testing.T) {
 	} {
 		if v, err := Eval(src, env); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s = %v, %v, want an error with %q", src, Float(v.Num), err, want)
+		}
+	}
+}
+
+// A value may contain "or", and an apostrophe is not a quote.
+func TestWhereQuotedValues(t *testing.T) {
+	d, err := New([][]string{{"Reason", "N"}, {"Study or work", "3"}, {"Children's events", "2"}, {"Food and drink", "1"}}, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := Env{Table: func(string) (Table, error) { return d, nil }}
+	for src, want := range map[string]float64{
+		`sum(d.N where Reason = "Study or work")`:                                  3,
+		`sum(d.N where Reason = 'Study or work' or Reason = "Food and drink")`:     4,
+		`sum(d.N where Reason = Children's events or Reason = 'Study or work')`:    5,
+		`sum(d.N where Reason != "Study or work" and Reason != Children's events)`: 1,
+	} {
+		if v, err := Eval(src, env); err != nil || Float(v.Num) != want {
+			t.Errorf("%s = %v, %v, want %v", src, v.Num, err, want)
 		}
 	}
 }

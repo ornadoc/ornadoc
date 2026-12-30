@@ -50,10 +50,12 @@ func (c *Context) renderSlides(body string, firstLine int) (string, error) {
 
 // Slides are laid out at their PDF page size (slideSizeCSS) and, on screen, scaled
 // as a whole to fit the window (--orna-fit), so a phone shows what the PDF does.
+// A chart directly on a slide fills the room that the rest leaves, and shrinks to fit.
 // One slide per PDF page; on screen one at a time with keys / click / #n navigation.
 const slidesCSS = `.orna-deck{max-width:none;padding:0}
 .orna-slide{container-type:inline-size;margin:0 auto;-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow:hidden;display:flex;flex-direction:column;justify-content:center;background:var(--page-image) var(--page-pos)/var(--page-size) var(--page-repeat),var(--page-bg);position:relative}
 .orna-slide .orna-chart svg,.orna-slide img{max-height:34cqw;width:auto;max-width:100%;display:block;margin:0 auto}.orna-slide .orna-chart{margin:.5em 0}
+.orna-slide>.orna-chart{height:46cqw;min-height:0;display:flex;flex-direction:column}.orna-slide>.orna-chart svg{flex:1 1 0;min-height:0;max-height:none;width:100%}
 .orna-slide h1{font-size:2.4em}.orna-slide h2{font-size:1.7em;margin-top:0}.orna-slide>:last-child{margin-bottom:0}
 @media screen{html,body{height:100%;height:100dvh;overflow:hidden}.orna-deck{position:relative;height:100%;overflow:hidden}
 .orna-slide{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--orna-fit,1));visibility:hidden}.orna-slide.orna-on{visibility:visible}

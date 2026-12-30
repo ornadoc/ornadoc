@@ -67,7 +67,7 @@ func inlineDirective(c *Context, line []byte) (string, int, error) {
 		return "", len(m[0]), fmt.Errorf(":%s[%s]: %w", name, m[2], err)
 	}
 	c.Use(":" + name)
-	out, err := d.Render(c, &Block{Name: name, Args: args, Attrs: attrs, Body: string(m[2]), opts: d.Options})
+	out, err := d.Render(c, &Block{Name: name, Args: args, Attrs: attrs, Body: c.Vars(string(m[2])), opts: d.Options})
 	if err != nil {
 		return "", len(m[0]), fmt.Errorf(":%s[%s]: %w", name, m[2], err)
 	}

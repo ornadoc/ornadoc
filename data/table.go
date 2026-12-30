@@ -268,8 +268,9 @@ func (t Table) Total(how string, c int) (Exact, error) {
 	return aggregate(how, v)
 }
 
-// Cond is a test of a row: every part of "Stage = Won and Value > 1000" must hold.
-type Cond []test
+// Cond is a test of a row: "Stage = Won and Value > 1000 or Stage = Open".
+// One of the "or" parts must hold, with all its "and" parts.
+type Cond [][]test
 
 type test struct {
 	column    int
@@ -278,18 +279,40 @@ type test struct {
 }
 
 var (
-	andRe  = regexp.MustCompile(`(?i)\s+and\s+`)
-	testRe = regexp.MustCompile(`^(.+?)\s*(!=|>=|<=|=|<|>)\s*(.*)$`)
-	dateRe = regexp.MustCompile(`^\d{4}-\d{2}(-\d{2}( \d{2}:\d{2}(:\d{2})?)?)?$`)
+	orRe  = regexp.MustCompile(`(?i)\s+or\s+`)
+	andRe = regexp.MustCompile(`(?i)\s+and\s+`)
+	// quotedRe is a value in quotes; an apostrophe inside a value is not one.
+	quotedRe = regexp.MustCompile(`([=<>]\s*)(?:"([^"]*)"|'([^']*)')(\s|$)`)
+	testRe   = regexp.MustCompile(`^(.+?)\s*(!=|>=|<=|=|<|>)\s*(.*)$`)
+	dateRe   = regexp.MustCompile(`^\d{4}-\d{2}(-\d{2}( \d{2}:\d{2}(:\d{2})?)?)?$`)
 )
 
 // Cond reads a condition on the table's columns.
 func (t Table) Cond(s string) (Cond, error) {
 	var out Cond
+	// A NUL stands for each space inside quotes, so "Study or work" is not split.
+	s = quotedRe.ReplaceAllStringFunc(s, func(q string) string {
+		m := quotedRe.FindStringSubmatch(q)
+		return m[1] + strings.ReplaceAll(m[2]+m[3], " ", "\x00") + m[4]
+	})
+	for _, alt := range orRe.Split(strings.TrimSpace(s), -1) {
+		all, err := t.all(alt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, all)
+	}
+	return out, nil
+}
+
+// all reads tests joined with "and".
+func (t Table) all(s string) ([]test, error) {
+	var out []test
 	for _, part := range andRe.Split(strings.TrimSpace(s), -1) {
+		part = strings.ReplaceAll(part, "\x00", " ")
 		m := testRe.FindStringSubmatch(part)
 		if m == nil {
-			return nil, fmt.Errorf("condition %q: write it like `Stage = Won` or `Value > 1000 and Region != EU`", part)
+			return nil, fmt.Errorf("condition %q: write it like `Stage = Won` or `Value > 1000 and Region != EU`, and put quotes around a value that contains \"and\" or \"or\"", part)
 		}
 		if strings.ContainsAny(m[3][:min(1, len(m[3]))], "=<>!") {
 			return nil, fmt.Errorf("condition %q: use =, !=, <, <=, > or >=", part)
@@ -311,11 +334,21 @@ func (t Table) Cond(s string) (Cond, error) {
 }
 
 // Column is the column that the condition tests first.
-func (c Cond) Column() int { return c[0].column }
+func (c Cond) Column() int { return c[0][0].column }
 
 // Match reports whether a row of the table passes.
 func (t Table) Match(c Cond, row []string) (bool, error) {
-	for _, x := range c {
+	for _, all := range c {
+		ok, err := t.matchAll(all, row)
+		if err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+func (t Table) matchAll(tests []test, row []string) (bool, error) {
+	for _, x := range tests {
 		ok, err := t.test(x, row)
 		if err != nil || !ok {
 			return false, err

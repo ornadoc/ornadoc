@@ -167,7 +167,7 @@ func ExpandVars(s string, meta map[string]string) string {
 
 // Var returns the variable {{name}}: from vars:, else the title for {{title}}.
 func Var(meta map[string]string, name string) (string, bool) {
-	if v, ok := meta["vars."+name]; ok {
+	if v, ok := meta["vars."+strings.ToLower(name)]; ok { // SplitFrontMatter lowercases keys
 		return v, true
 	}
 	if name == "title" {
