@@ -17,7 +17,7 @@ func TestHeadHookScriptStaysAsIs(t *testing.T) {
 		"same place": {"docs/p.html", `<script src="../a.js"></script><link href="b.css?x=1&copy=2">`},
 		"moved":      {"docs/p/", `<script src="../../a.js"></script>`},
 	} {
-		got, err := hookHead(Options{Site: true, Page: "docs/p.md", SiteRoot: strings.Repeat("../", strings.Count(tt.url, "/")), Pages: map[string]string{"docs/p.md": tt.url}})
+		got, err := hookHead(Options{Site: true, Page: "docs/p.md", SiteRoot: strings.Repeat("../", strings.Count(tt.url, "/")), Pages: map[string]string{"docs/p.md": tt.url}}, &Deps{})
 		if err != nil || !strings.HasPrefix(got, js) || !strings.Contains(got, tt.want) {
 			t.Errorf("%s: %v\n%s", name, err, got)
 		}

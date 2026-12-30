@@ -50,6 +50,8 @@ type Options struct {
 	ExternalScripts bool
 	// HideDrafts renders for the built site: ::: pages leaves out draft: true pages.
 	HideDrafts bool
+
+	assetHash map[string]bool // the kinds of files that get a hash, see assetHashFor
 }
 
 // Result is a rendered page.
@@ -175,6 +177,10 @@ func prepare(src []byte, o Options, w *work) (meta map[string]string, body strin
 // RenderWith renders a full document with explicit options.
 func RenderWith(src []byte, o Options) (*Result, error) {
 	o.Config = ConfigPath(o.Config, o.Dir) // found once: config, custom.css and head hooks all need it
+	var err error
+	if o.assetHash, err = assetHashFor(o); err != nil {
+		return nil, err
+	}
 	w := &work{files: NewFiles(o)}
 	meta, body, bodyLine, err := prepare(src, o, w)
 	if err != nil {
@@ -192,7 +198,7 @@ func RenderWith(src []byte, o Options) (*Result, error) {
 	if page.custom, err = loadCustomCSS(o); err != nil {
 		return nil, err
 	}
-	if page.hook, err = hookHead(o); err != nil {
+	if page.hook, err = hookHead(o, &w.deps); err != nil {
 		return nil, err
 	}
 	c := newContext(o, meta)

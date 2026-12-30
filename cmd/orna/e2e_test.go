@@ -249,7 +249,7 @@ func TestE2ECLI(t *testing.T) {
 		{"check fails", []string{"check", "good.orna", "bad.orna"}, 1, "FAIL bad.orna: line 3: unknown block", ""},
 		{"check -root", []string{"check", "-root", ".", "sub/page.orna"}, 0, "ok   sub/page.orna", ""},
 		{"check nothing", []string{"check"}, 2, "", "Usage:"},
-		{"config print", []string{"config"}, 0, "  size: A4", ""},
+		{"config print", []string{"config"}, 0, "  margin: 16mm 18mm", ""},
 		{"new with type after name", []string{"new", "talk", "-type", "slides"}, 0, "", "wrote talk.orna"},
 		{"new with type first", []string{"new", "-type", "report", "q3.orna"}, 0, "", "wrote q3.orna"},
 		{"new never overwrites", []string{"new", "good.orna"}, 1, "", "exists"},

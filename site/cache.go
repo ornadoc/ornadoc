@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/gob"
 	"errors"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -106,6 +107,11 @@ func (c *checker) settings(dir string) core.FileHash {
 			data, _ := os.ReadFile(cfg) // an error fails every page of the folder
 			h.Write(data)
 		}
+		top, err := config(c.root) // its build: asset-hash counts for a folder with its own config too
+		if err != nil {
+			return core.FileHash{}
+		}
+		io.WriteString(h, top["build.asset-hash"])
 		small, err := core.RenderWith([]byte("x\n"), core.Options{Dir: full, Root: c.root, Site: true,
 			Page: path.Join(filepath.ToSlash(dir), "x.orna"), Pages: c.routes})
 		if err != nil {

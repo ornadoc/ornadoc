@@ -72,20 +72,20 @@ func TestNormalizeRejectsOldFlatKeys(t *testing.T) {
 	}
 }
 
-// The example config (orna config) shows every theme: and pdf: key the engine
+// The example config (orna config) shows every key of these groups the engine
 // accepts, set to its default or commented out, so new keys can't be forgotten.
 func TestDefaultConfigListsEveryKey(t *testing.T) {
-	keys := []string{"name"}
-	for k := range pageVars {
-		keys = append(keys, k)
-	}
-	for k := range pdfKeys {
-		keys = append(keys, k)
-	}
-	for _, k := range keys {
-		if !strings.Contains(DefaultConfig, "\n  "+k+":") && !strings.Contains(DefaultConfig, "\n  # "+k+":") {
-			t.Errorf("example config does not show %s", k)
+	for group, keys := range map[string]map[string]string{"theme": pageVars, "pdf": pdfKeys, "seo": seoKeys, "website": websiteKeys, "lint": lintKeys, "build": buildKeys} {
+		_, section, ok := strings.Cut(strings.ReplaceAll(DefaultConfig, "\n# "+group+":", "\n"+group+":"), "\n"+group+":")
+		section, _, _ = strings.Cut(section, "\n# ---")
+		for k := range keys {
+			if !ok || !strings.Contains(section, "\n  "+k+":") && !strings.Contains(section, "\n  # "+k+":") && !strings.Contains(section, "\n#   "+k+":") {
+				t.Errorf("example config does not show %s: %s", group, k)
+			}
 		}
+	}
+	if !strings.Contains(DefaultConfig, "\n  name: light\n") {
+		t.Error("example config does not show theme: name")
 	}
 	meta, _, _ := SplitFrontMatter("---\n" + DefaultConfig + "\n---\n")
 	if _, err := normalize(meta); err != nil {

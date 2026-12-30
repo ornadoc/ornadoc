@@ -20,7 +20,7 @@ func RegisterHeadHook(name string, h HeadHook) { headHooks[name] = h }
 
 // hookHead returns the hooks' HTML for this page, with its links rewritten
 // like the page's own: "/about.orna" becomes the page's relative link to about.
-func hookHead(o Options) (string, error) {
+func hookHead(o Options, deps *Deps) (string, error) {
 	if !o.Site || len(headHooks) == 0 {
 		return "", nil
 	}
@@ -36,7 +36,9 @@ func hookHead(o Options) (string, error) {
 	}
 	var out strings.Builder
 	head, last := b.String(), 0
-	rewrite := func(s string) { out.WriteString(rewriteLinks(s, o, &Deps{}, func(string, string) {})) }
+	rewrite := func(s string) {
+		out.WriteString(hashLinks(rewriteLinks(s, o, &Deps{}, func(string, string) {}), o, deps))
+	}
 	for _, m := range scriptRe.FindAllStringSubmatchIndex(head, -1) {
 		rewrite(head[last:m[2]])
 		out.WriteString(head[m[2]:m[3]])

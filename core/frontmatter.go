@@ -59,7 +59,10 @@ var websiteKeys = map[string]string{
 var lintKeys = map[string]string{"broken-links": "links to pages that are missing or drafts", "broken-anchors": "links to a missing heading or id"}
 
 // buildKeys are the build: keys, read from the site's config: how orna builds and previews a website.
-var buildKeys = map[string]string{"incremental-build": "render only the pages that changed"}
+var buildKeys = map[string]string{
+	"incremental-build": "render only the pages that changed",
+	"asset-hash":        "?v= in the addresses of images, fonts, styles and scripts",
+}
 
 func normalize(meta map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(meta))
@@ -95,6 +98,11 @@ func normalize(meta map[string]string) (map[string]string, error) {
 			return nil, fmt.Errorf("front matter lint %s: must be warn or error, got %q", key, v)
 		case grouped && group == "build" && buildKeys[key] == "":
 			return nil, fmt.Errorf("front matter build: unknown key %s (%s)", key, keyList(buildKeys))
+		case k == "build.asset-hash":
+			if _, err := parseAssetHash(v); err != nil {
+				return nil, err
+			}
+			out[k] = v
 		case grouped && group == "build" && v != "" && v != "true" && v != "false":
 			return nil, fmt.Errorf("front matter build %s: must be true or false, got %q", key, v)
 		case grouped && (group == "data" || group == "calc"):

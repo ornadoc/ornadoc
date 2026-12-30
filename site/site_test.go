@@ -3,6 +3,7 @@ package site
 import (
 	"bytes"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"os"
@@ -45,8 +46,8 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	guide := read(t, filepath.Join(out, "docs", "guide.html"))
-	for _, w := range []string{`href="../index.html"`, `href="../docs/guide.html#start"`, `href="https://x.io"`, `src="../img/logo.svg"`,
-		`<meta name="orna-root" content="../">`, `<script src="../_orna/fence-math.js"></script>`} {
+	for _, w := range []string{`href="../index.html"`, `href="../docs/guide.html#start"`, `href="https://x.io"`, `src="../img/logo.svg?v=`,
+		`<meta name="orna-root" content="../">`, `<script src="../_orna/fence-math.js?v=`} {
 		if !strings.Contains(guide, w) {
 			t.Errorf("guide missing %q", w)
 		}
@@ -55,11 +56,15 @@ func TestBuild(t *testing.T) {
 		t.Error("big scripts should be separate files in site mode")
 	}
 	index := read(t, filepath.Join(out, "index.html"))
-	if !strings.Contains(index, `href="./docs/guide.html#start"`) || !strings.Contains(index, `<script src="_orna/block-search.js">`) {
+	if !strings.Contains(index, `href="./docs/guide.html#start"`) || !strings.Contains(index, `<script src="_orna/block-search.js?v=`) {
 		t.Error("index links or search script wrong")
 	}
-	if !strings.Contains(read(t, filepath.Join(out, "_orna", "fence-math.js")), "window.MathJax=") {
+	math := read(t, filepath.Join(out, "_orna", "fence-math.js"))
+	if !strings.Contains(math, "window.MathJax=") {
 		t.Error("math script not written")
+	}
+	if v := fmt.Sprintf(`/fence-math.js?v=%08x"`, crc32.ChecksumIEEE([]byte(math))); !strings.Contains(guide, v) {
+		t.Errorf("the script's URL should have the hash of its content: %s", v)
 	}
 	idx := read(t, filepath.Join(out, "_orna", "search-index.js"))
 	if !strings.Contains(idx, `"url":"./docs/guide.html","title":"Guide"`) || !strings.Contains(idx, `"title":"Home"`) || strings.Contains(idx, "flowchart") {
@@ -175,10 +180,10 @@ func TestCleanURLsAndPermalinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string][]string{
-		"index.html":       {`href="./about/"`, `href="./hello/#top"`, `href="./docs/"`, `src="img.png"`},
-		"about/index.html": {`href="../"`, `src="../img.png"`},
+		"index.html":       {`href="./about/"`, `href="./hello/#top"`, `href="./docs/"`, `src="img.png?v=`},
+		"about/index.html": {`href="../"`, `src="../img.png?v=`},
 		"docs/index.html":  {`href="../hello/"`},
-		"hello/index.html": {`href="../about/"`, `src="../blog/pic.png"`},
+		"hello/index.html": {`href="../about/"`, `src="../blog/pic.png?v=`},
 	}
 	for f, subs := range want {
 		page := read(t, filepath.Join(out, f))

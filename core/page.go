@@ -280,8 +280,8 @@ func (p *page) wrap(body string, c *Context, res *Result) []byte {
 <html lang="` + p.lang + `"` + theme + `><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 `)
-	for _, s := range []string{head, p.seo, faviconLink(p.favicon, c.opts.Site, c.opts.SiteRoot),
-		`<title>`, html.EscapeString(title), "</title>\n<style>", baseCSS, p.style, css.String(), p.print, p.custom,
+	for _, s := range []string{head, p.seo, hashLinks(faviconLink(p.favicon, c.opts.Site, c.opts.SiteRoot), c.opts, &res.Deps),
+		`<title>`, html.EscapeString(title), "</title>\n<style>", baseCSS, hashCSS(p.style, c.opts, &res.Deps), css.String(), hashCSS(p.print, c.opts, &res.Deps), hashCSS(p.custom, c.opts, &res.Deps),
 		"</style>\n", p.hook, "</head><body><main" + mainAttrs + " class=\"" + bodyClass + "\">\n", draftBadge(p.draft), body, "</main>"} {
 		b.WriteString(s)
 	}
@@ -314,7 +314,7 @@ func writeScripts(b *bytes.Buffer, list []asset, c *Context, res *Result) {
 				res.Scripts = map[string]string{}
 			}
 			res.Scripts[name] = a.content
-			b.WriteString(`<script src="` + html.EscapeString(c.opts.SiteRoot+name) + `"></script>`)
+			b.WriteString(`<script src="` + html.EscapeString(c.opts.SiteRoot+name) + hashQuery(c.opts, a.content) + `"></script>`)
 			continue
 		}
 		b.WriteString("<script>")

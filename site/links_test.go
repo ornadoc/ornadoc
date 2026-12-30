@@ -33,9 +33,9 @@ func TestLinksToSpecialNames(t *testing.T) {
 	}
 	for clean, want := range map[string]struct{ index, search, nested []string }{
 		"false": {[]string{`"C%23.html"`, `"./C%23.html"`, `"100%25.html"`, `"./100%25.html"`, `"./a&amp;b.html"`, `"x%20y/z.html#top"`},
-			[]string{`"./C%23.html"`, `"./100%25.html"`, `"./x%20y/z.html"`}, []string{`"w.html"`, `"i.png"`}},
+			[]string{`"./C%23.html"`, `"./100%25.html"`, `"./x%20y/z.html"`}, []string{`"w.html"`, `"i.png?v=`}},
 		"true": {[]string{`"./C%23/"`, `"./100%25/"`, `"./a&amp;b/"`, `"./x%20y/z/#top"`},
-			[]string{`"./C%23/"`, `"./100%25/"`, `"./x%20y/z/"`}, []string{`"../../x%20y/w/"`, `"../../x%20y/i.png"`}},
+			[]string{`"./C%23/"`, `"./100%25/"`, `"./x%20y/z/"`}, []string{`"../../x%20y/w/"`, `"../../x%20y/i.png?v=`}},
 	} {
 		files[".ornarc"] = "website:\n  clean-urls: " + clean + "\n"
 		out, log := buildSite(t, files)

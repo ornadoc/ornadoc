@@ -13,6 +13,8 @@
 # slides makes every document a slide deck. Usually set per document.
 # layout: slides
 
+# permalink:, draft: and card: are about one page: set them in its front matter, not here.
+
 # --- Theme: colors, fonts and background --------------------------------------
 # Everything about the look sits under theme:, indented.
 
@@ -58,7 +60,9 @@ theme:
 
 pdf:
   # A3-A6, B4, B5, letter, legal, ledger, "A4 landscape", "210mm 297mm", "8.5in 11in".
-  size: A4
+  # The default is A4 for documents and 1280x720 pixels for slides. A size set here
+  # changes both, so slides become A4 too.
+  # size: A4
 
   # Page margins: one value, or top/bottom and left/right.
   margin: 16mm 18mm
@@ -88,19 +92,27 @@ pdf:
 
 # --- Website ------------------------------------------------------------------
 
-# Defaults for every page, under website:. A page's own seo: keys win one by
-# one; pages without seo: use these. url is not a default: set it per page.
-# website:
-#   name: Acme
-#   favicon: /favicon.svg
-#   description: Reports, slides and docs from Acme.
-#   image: https://example.com/card.png
-#   author: Acme Corp
-#   keywords: reports, slides
-#   clean-urls: true          # /about/ instead of /about.html
-#   lang: en
-#   robots: noindex
-#   noindex: examples/, drafts/*.orna   # these pages only: folders, pages or patterns
+# Defaults for every page. A page's own seo: keys win one by one; pages
+# without seo: use these.
+website:
+  # The site's name, shown on link previews.
+  # name: Acme
+  # The icon in the browser tab: an .svg, .png or .ico file.
+  # favicon: /favicon.svg
+  # description: Reports, slides and docs from Acme.
+  # keywords: reports, slides
+  # author: Acme Corp
+  # image: https://example.com/card.png
+  # Language of the pages: en, de, pt-BR...
+  lang: en
+  # noindex keeps every page out of search results.
+  # robots: noindex
+  # The same for some pages: folders, pages or patterns.
+  # noindex: examples/, drafts/*.orna
+  # The site's address, for plugins such as sitemap and feed.
+  # url: https://example.com
+  # true: /about/ instead of /about.html. Needs a web server.
+  clean-urls: false
 
 # --- Checks -------------------------------------------------------------------
 
@@ -117,6 +129,11 @@ build:
   # Render only the pages that changed since the last orna build of the folder,
   # or whose includes, data files or links did. false: render every page.
   incremental-build: true
+  # Add ?v= and a hash of the content to the addresses of images, fonts, styles
+  # and scripts, so visitors get a changed file without a hard reload.
+  # false: the addresses stay as they are. Or list the kinds that get one:
+  # images, fonts, css, js
+  asset-hash: true
 
 # --- Plugins ------------------------------------------------------------------
 # Settings for installed plugins, in a group with the plugin's name. A plugin's
@@ -124,7 +141,15 @@ build:
 # plugins:
 #   google-analytics:
 #     id: G-XXXXXXXXXX
-#     consent: on
+#     consent: off              # on: a cookie banner asks first
+#     consent-text: _cookies.orna   # a file, or the text in quotes
+#   comments:                   # giscus.app gives you these values
+#     repo: acme/blog
+#     repo-id: R_kgDOxxxxxx
+#     category: Announcements
+#     category-id: DIC_kwDOxxxxxxxxxx
+#     load: click               # auto: comments load with the page
+#     lang: en
 
 # --- Variables ----------------------------------------------------------------
 # Your own values, under vars:. Use {{company}} in the text, or .company in

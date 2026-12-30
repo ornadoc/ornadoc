@@ -186,10 +186,11 @@ func TestDefaultConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"theme": "", "pdf": "", "lint": "", "build": "", // the group lines
-		"build.incremental-build": "true",
-		"lint.broken-links":       "warn", "lint.broken-anchors": "warn",
-		"theme.name": "light", "theme.max-width": "820px", "pdf.size": "A4", "pdf.margin": "16mm 18mm",
+	want := map[string]string{"theme": "", "pdf": "", "website": "", "lint": "", "build": "", // the group lines
+		"build.incremental-build": "true", "build.asset-hash": "true",
+		"website.lang": "en", "website.clean-urls": "false",
+		"lint.broken-links": "warn", "lint.broken-anchors": "warn",
+		"theme.name": "light", "theme.max-width": "820px", "pdf.margin": "16mm 18mm",
 		"theme.background-size": "cover", "theme.background-position": "center", "theme.background-repeat": "no-repeat", "theme.background-attachment": "fixed",
 		"theme.font-family": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"}
 	for k, v := range want {
@@ -197,18 +198,12 @@ func TestDefaultConfig(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, meta[k], v)
 		}
 	}
+	deck := []byte("---\nlayout: slides\n---\n# One\n")
+	if r, err := RenderWith(deck, Options{Config: p}); err != nil || !strings.Contains(string(r.HTML), "@page{size:1280px 720px") {
+		t.Errorf("the default config changes the size of slides (%v)", err)
+	}
 	if len(meta) != len(want) {
 		t.Errorf("active keys %v, want only %v", meta, want)
-	}
-	for _, k := range []string{"website:", "  name:", "  favicon:"} {
-		if !strings.Contains(core.DefaultConfig, "\n# "+k) {
-			t.Errorf("default config does not document website %s", k)
-		}
-	}
-	for _, k := range []string{"seo:", "  description:", "  keywords:", "  author:", "  image:", "  url:", "  lang:", "  robots:"} {
-		if !strings.Contains(core.DefaultConfig, "\n# "+k) {
-			t.Errorf("default config does not document seo %s", k)
-		}
 	}
 	for _, k := range []string{"title", "layout", "vars"} {
 		if !strings.Contains(core.DefaultConfig, "\n# "+k+":") {

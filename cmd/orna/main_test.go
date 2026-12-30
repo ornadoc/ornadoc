@@ -113,7 +113,7 @@ func TestBuildPPTX(t *testing.T) {
 
 func TestWriteConfig(t *testing.T) {
 	var buf bytes.Buffer
-	if err := writeConfig("", &buf); err != nil || !strings.Contains(buf.String(), "\n  size: A4") {
+	if err := writeConfig("", &buf); err != nil || !strings.Contains(buf.String(), "\n  margin: 16mm 18mm") {
 		t.Fatalf("print: %v %q", err, buf.String())
 	}
 	p := filepath.Join(t.TempDir(), ".ornarc")
@@ -184,7 +184,7 @@ func TestPreviewExternalScripts(t *testing.T) {
 	const host = "127.0.0.1:4321"
 
 	_, body := get(t, h, host, "/")
-	if !strings.Contains(body, `<script src="_orna/fence-math.js"></script>`) || len(body) > 200_000 {
+	if !strings.Contains(body, `<script src="_orna/fence-math.js?v=`) || len(body) > 200_000 {
 		t.Fatalf("math not external (%d bytes)", len(body))
 	}
 	code, js := get(t, h, host, "/_orna/fence-math.js")

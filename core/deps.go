@@ -12,6 +12,7 @@ type Deps struct {
 	Untracked bool                // see Context.NoCache
 	Files     map[string]FileHash // files read, by the name the document gives them
 	Images    map[string]bool     // images looked for, by path from Options.Root: whether they were there
+	Assets    map[string]string   // hashes in the page's URLs, by path from Options.Root; "" for a file that is not there
 	Pages     map[string]PageRef  // pages of the site looked for, by source path
 }
 
@@ -36,6 +37,13 @@ func (d *Deps) image(file string, found bool) {
 		d.Images = map[string]bool{}
 	}
 	d.Images[file] = found
+}
+
+func (d *Deps) asset(file, version string) {
+	if d.Assets == nil {
+		d.Assets = map[string]string{}
+	}
+	d.Assets[file] = version
 }
 
 func (d *Deps) page(key string, pages map[string]string) {
@@ -67,6 +75,11 @@ func (d *Deps) Unchanged(o Options) bool {
 			if _, err := root.Stat(file); (err == nil) != found {
 				return false
 			}
+		}
+	}
+	for file, version := range d.Assets {
+		if assetVersion(o.Root, file) != version {
+			return false
 		}
 	}
 	files := NewFiles(o)

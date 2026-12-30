@@ -90,7 +90,7 @@ func TestIncrementalBuild(t *testing.T) {
 		{"data file", func() { write(t, src, "docs/data.csv", "x,a\nQ1,2\n") }, []string{"docs/data.orna"}},
 		{"image gone", func() { rm(filepath.Join(src, "img/a.png")) }, []string{"index.orna"}},
 		{"image back", func() { write(t, src, "img/a.png", "png") }, []string{"index.orna"}},
-		{"image content", func() { write(t, src, "img/a.png", "png 2") }, []string{}},
+		{"image content", func() { write(t, src, "img/a.png", "png 2") }, []string{"index.orna"}},
 		{"new page that was a broken link", func() { write(t, src, "new.orna", "# New\n") }, []string{"links.orna", "new.orna"}},
 		{"new index of a linked folder", func() { write(t, src, "more/index.orna", "---\npermalink: /else/\n---\n# More\n") }, []string{"links.orna", "more/index.orna"}},
 		{"linked page moves", func() {
@@ -108,6 +108,9 @@ func TestIncrementalBuild(t *testing.T) {
 			[]string{"blog/one.orna", "draft.orna", "index.orna", "links.orna", "more/index.orna", "new.orna"}}, // docs has its own
 		{"config", func() { write(t, src, ".ornarc", "vars:\n  who: Bob\n") },
 			[]string{"docs/data.orna", "draft.orna", "index.orna", "links.orna", "more/index.orna", "new.orna"}}, // blog has its own
+		{"asset hashes off", func() { write(t, src, ".ornarc", "vars:\n  who: Bob\nbuild:\n  asset-hash: false\n") }, nil}, // in blog too
+		{"image content without hashes", func() { write(t, src, "img/a.png", "png 3") }, []string{}},
+		{"asset hashes on", func() { write(t, src, ".ornarc", "vars:\n  who: Bob\n") }, nil},
 		{"slides for a folder", func() { write(t, src, "docs/.ornarc", "layout: slides\n") }, []string{"docs/data.orna"}},
 		{"custom.css of slides", func() { write(t, src, "docs/custom.css", "p{color:green}") }, []string{"docs/data.orna"}},
 		{"head command", func() { head = "<meta name=x>" }, nil},

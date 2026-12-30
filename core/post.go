@@ -76,7 +76,7 @@ func postProcess(out string, c *Context) (string, error) {
 		c.noImage = missingFiles(out, c.opts, &c.deps)
 	}
 	if c.opts.Site {
-		out = rewriteImages(out, c.opts)
+		out = rewriteImages(out, c.opts, &c.deps)
 		out = rewriteLinks(out, c.opts, &c.deps, func(link, page string) {
 			switch {
 			case page == "" && !slices.Contains(c.missing, link):
@@ -88,6 +88,7 @@ func postProcess(out string, c *Context) (string, error) {
 				c.anchored = append(c.anchored, PageLink{link, page})
 			}
 		})
+		out = hashLinks(out, c.opts, &c.deps)
 	}
 	return out, c.work.spend()
 }
@@ -254,14 +255,15 @@ var (
 	styleURLRe  = regexp.MustCompile(`url\(&#34;(.*?)&#34;\)`)
 )
 
-// rewriteImages is rewriteLinks for the background-image of blocks.
-func rewriteImages(out string, o Options) string {
+// rewriteImages is rewriteLinks and hashLinks for the background-image of blocks.
+func rewriteImages(out string, o Options, deps *Deps) string {
 	if !strings.Contains(out, "background-image:url(") {
 		return out
 	}
 	return styleAttrRe.ReplaceAllStringFunc(out, func(style string) string {
 		return replaceSubmatches(styleURLRe, style, func(m []string) string {
-			return "url(&#34;" + html.EscapeString(rebaseImage(html.UnescapeString(m[1]), o)) + "&#34;)"
+			u := hashURL(rebaseImage(html.UnescapeString(m[1]), o), o, deps)
+			return "url(&#34;" + html.EscapeString(u) + "&#34;)"
 		})
 	})
 }
