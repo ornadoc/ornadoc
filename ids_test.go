@@ -74,3 +74,26 @@ func TestPageID(t *testing.T) {
 		t.Errorf("stdin page should have no id:\n%s", out)
 	}
 }
+
+// A banner that opens a full-width page starts at the top of the window; other pages keep their space.
+func TestFullWidthPage(t *testing.T) {
+	const banner = "::: section background:red\nx\n:::\n"
+	for meta, class := range map[string]string{
+		"theme:\n  max-width: none":                 "orna-page orna-full",
+		"theme:\n  max-width: NONE":                 "orna-page orna-full",
+		"theme:\n  max-width: 960px":                "orna-page",
+		"layout: slides\ntheme:\n  max-width: none": "orna-page orna-deck",
+	} {
+		out, err := Render([]byte("---\n" + meta + "\n---\n" + banner))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(out), `<main class="`+class+`">`) {
+			t.Errorf("%q: want class %q", meta, class)
+		}
+	}
+	out, _ := Render([]byte(banner))
+	if !strings.Contains(string(out), "@media screen{.orna-full>.orna-section:first-child,") {
+		t.Error("the space above the first banner should go on screens only, not in PDFs")
+	}
+}

@@ -18,7 +18,7 @@ type page struct {
 	custom              string // custom.css, last so it wins
 	seo, lang, favicon  string // <meta> tags, <html lang>, website icon
 	hook                string // what head hooks add, last in <head>
-	slides, draft       bool
+	slides, draft, full bool   // full: no maximum width, so blocks can reach the window's edges
 	dark, auto          bool
 }
 
@@ -61,7 +61,7 @@ func newPage(meta map[string]string, pagePath string) (*page, error) {
 			decl = append(decl, name+":"+val)
 		}
 	}
-	p := &page{title: meta["title"], slides: meta["layout"] == "slides", draft: meta["draft"] == "true", dark: themes[meta["theme"]].Dark, auto: meta["theme"] == "auto"}
+	p := &page{title: meta["title"], slides: meta["layout"] == "slides", draft: meta["draft"] == "true", full: strings.EqualFold(meta["max-width"], "none"), dark: themes[meta["theme"]].Dark, auto: meta["theme"] == "auto"}
 	if p.seo, p.lang, p.favicon, err = seoHead(meta, pagePath); err != nil {
 		return nil, err
 	}
@@ -244,9 +244,12 @@ func (p *page) wrap(body string, c *Context, res *Result) []byte {
 		mainAttrs = ` id="` + id + `"`
 	}
 	bodyClass := "orna-page"
-	if p.slides {
+	switch {
+	case p.slides:
 		bodyClass = "orna-page orna-deck"
 		css.WriteString(slidesCSS)
+	case p.full:
+		bodyClass = "orna-page orna-full"
 	}
 	if usesAnimation(body) {
 		css.WriteString(animationCSS)

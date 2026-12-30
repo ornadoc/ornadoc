@@ -39,6 +39,7 @@ th{background:var(--surface-2)}
 @media (max-width:640px){.orna-grid:where(:not(.orna-slide *)){grid-template-columns:1fr}}
 .orna-break{break-after:page}
 .orna-section{margin:1.5em -32px;padding:36px 32px}.orna-section>:first-child{margin-top:0}.orna-section>:last-child{margin-bottom:0}.orna-section[style*="color:"] a:not(.orna-button){color:inherit}
+@media screen{.orna-full>.orna-section:first-child,.orna-full>.orna-draft:first-child+.orna-section{margin-top:-48px}}
 @media print{.orna-section{margin:1.5em 0}}
 .orna-steps>ol,.orna-steps>ul{list-style:none;counter-reset:orna-step;padding:0;margin:1.2em 0}
 .orna-steps li{counter-increment:orna-step;position:relative;padding:0 0 1.1em 3.2em;break-inside:avoid}
