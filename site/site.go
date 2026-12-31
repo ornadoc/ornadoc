@@ -22,9 +22,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/internal/parallel"
 )
 
 // IsPage reports whether a file is a page (not a partial or other file).
@@ -397,7 +397,7 @@ type rendered struct {
 	unchanged bool       // res is from the cache, without HTML and Scripts
 }
 
-// renderPages renders pages concurrently (see inParallel). The results keep the order of rels, so reports and errors are the same on every
+// renderPages renders pages concurrently (see parallel.Do). The results keep the order of rels, so reports and errors are the same on every
 // run. With publish, pages render as orna build writes them: a page published
 // over a file of the site fails (see Clash) and ::: pages leaves out drafts.
 // Pages that did not change come from cache, unless it is nil; out is the
@@ -405,7 +405,7 @@ type rendered struct {
 func renderPages(root, out string, rels []string, routes Routes, publish bool, cache *Cache) []rendered {
 	results := make([]rendered, len(rels))
 	check := &checker{cache: cache, root: root, out: out, routes: routes, publish: publish}
-	inParallel(len(rels), func(i int) {
+	parallel.Do(len(rels), runtime.GOMAXPROCS(0), func(i int) {
 		rel := rels[i]
 		r := rendered{rel: rel}
 		if publish {
@@ -682,7 +682,7 @@ func BuildReport(src, out string, o BuildOptions, w io.Writer) (Report, error) {
 	defer dst.Close()
 	writeErrs := make([]error, len(written))
 	hashes := make([]core.FileHash, len(written))
-	inParallel(len(written), func(i int) {
+	parallel.Do(len(written), runtime.GOMAXPROCS(0), func(i int) {
 		rel := written[i]
 		data, ok := files[rel]
 		if ok && data == nil {
@@ -728,21 +728,6 @@ func StrictError(n int) error {
 		return errors.New("1 warning in a strict build: nothing was written")
 	}
 	return fmt.Errorf("%d warnings in a strict build: nothing was written", n)
-}
-
-// inParallel calls fn(0) to fn(n-1), at most GOMAXPROCS at a time, and waits
-// for them all. Each call keeps its result at its own index, so order is stable.
-func inParallel(n int, fn func(i int)) {
-	sem := make(chan struct{}, runtime.GOMAXPROCS(0))
-	var wg sync.WaitGroup
-	for i := range n {
-		sem <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			fn(i)
-		})
-	}
-	wg.Wait()
 }
 
 // writeFile writes data to the file name in dir, unless that is what it has already.

@@ -72,6 +72,21 @@ func splitPage(page string) (head, content, tail string, err error) {
 	return page[:start], page[open:end], page[end+len("</main>"):], nil
 }
 
+// noScripts is a part of a page without its scripts. A regexp takes long for megabytes of them.
+func noScripts(s string) string {
+	var b strings.Builder
+	for {
+		before, rest, ok := strings.Cut(s, "<script")
+		_, after, closed := strings.Cut(rest, "</script>")
+		if !ok || !closed {
+			b.WriteString(s)
+			return b.String()
+		}
+		b.WriteString(before)
+		s = after
+	}
+}
+
 // parse reads the content of a page. The engine wrote it, with all HTML of
 // the document escaped, so it is regular enough for the XML decoder.
 func parse(content string) (*node, error) {

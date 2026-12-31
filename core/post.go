@@ -36,9 +36,24 @@ type heading struct {
 	id, text string
 }
 
-// mdTableRe matches tables written by goldmark ("<table>\n"), not the ones
-// fences build, which have their own scrolling frame.
-var mdTableRe = regexp.MustCompile(`(?s)<table>\n.*?</table>\n`)
+// scrollTables puts the tables written by goldmark ("<table>\n") in a frame
+// that scrolls when they are wide, so that the page does not. The ones fences
+// build have their own. A regexp takes a sixth of the time of a long page.
+func scrollTables(s string) string {
+	var b strings.Builder
+	for {
+		before, rest, ok := strings.Cut(s, "<table>\n")
+		rows, after, closed := strings.Cut(rest, "</table>\n")
+		if !ok || !closed {
+			b.WriteString(s)
+			return b.String()
+		}
+		for _, part := range []string{before, `<div class="orna-wide"><table>` + "\n", rows, "</table>\n</div>"} {
+			b.WriteString(part)
+		}
+		s = after
+	}
+}
 
 // postProcess makes heading ids unique (markdown is rendered per segment, so
 // two "Overview" headings would collide), fills tables of contents and, in
@@ -46,7 +61,7 @@ var mdTableRe = regexp.MustCompile(`(?s)<table>\n.*?</table>\n`)
 func postProcess(out string, c *Context) (string, error) {
 	// Each pass copies the page, so skip the ones with nothing to do.
 	if strings.Contains(out, "<table>\n") {
-		out = mdTableRe.ReplaceAllString(out, `<div class="orna-wide">$0</div>`) // wide tables scroll, not the page
+		out = scrollTables(out)
 	}
 	seen := map[string]bool{PageID(c.opts.Page): true} // a heading must not take the page's id
 	maps.Copy(seen, c.ids)                             // nor an id: set on a block

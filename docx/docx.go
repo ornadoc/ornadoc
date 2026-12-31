@@ -38,9 +38,14 @@ func Build(page *core.Result, o core.Options, draw Draw) ([]byte, error) {
 		return nil, err
 	}
 	w := &writer{out: &strings.Builder{}, vars: vars, files: core.NewFiles(o)}
+	plainHead, plainTail := noScripts(head), noScripts(tail)
 	w.draw = func(kind string, n *node) []byte {
 		if draw == nil {
 			return nil
+		}
+		head, tail := head, tail
+		if kind == "chart" || kind == "picture" { // finished without scripts, which are megabytes to load
+			head, tail = plainHead, plainTail
 		}
 		png, err := draw(kind, []byte(head+drawCSS(vars)+`<main class="orna-page orna-deck"><section class="orna-slide"><div id="orna-drawn">`+n.src+`</div></section></main>`+tail))
 		if err != nil {
@@ -118,9 +123,11 @@ func (w *writer) file(meta map[string]string, p paper) ([]byte, error) {
 		rels += rel("rId"+tag, part, part+"1.xml")
 		refs += `<w:` + part + `Reference w:type="default" r:id="rId` + tag + `"/>`
 	}
+	var links strings.Builder // a long document has thousands
 	for i, l := range w.links {
-		rels += fmt.Sprintf(`<Relationship Id="rIdL%d" Type="%s/hyperlink" Target="%s" TargetMode="External"/>`, i+1, ooxml.RelNS, ooxml.Esc(l))
+		fmt.Fprintf(&links, `<Relationship Id="rIdL%d" Type="%s/hyperlink" Target="%s" TargetMode="External"/>`, i+1, ooxml.RelNS, ooxml.Esc(l))
 	}
+	rels += links.String()
 	exts := map[string]bool{}
 	for i, pic := range w.pictures {
 		name := fmt.Sprintf("media/image%d.%s", i+1, pic.ext)

@@ -10,12 +10,17 @@ import (
 	"github.com/ornadoc/ornadoc"
 )
 
+func onePNG(o ornadoc.Options) pngFunc {
+	return func(page []byte) ([]byte, error) { return ornadoc.HTMLToPNG(page, o.Dir, o.Dir) }
+}
+
 // What cannot be drawn is reported once, not once per block.
 func TestDrawerWarnsOnce(t *testing.T) {
 	t.Setenv("ORNA_CONFIG", "")
 	t.Setenv("ORNA_CHROME", "/nonexistent/chrome")
 	log := newReport(io.Discard)
-	draw := drawer(ornadoc.Options{Dir: t.TempDir()}, log)
+	opts := ornadoc.Options{Dir: t.TempDir()}
+	draw := drawer(opts, onePNG(opts), log)
 	for range 2 {
 		for _, block := range []string{"mermaid", "chart"} {
 			if _, err := draw(block, []byte("---\nlayout: slides\n---\n::: chart bar\nA: 1\n:::\n")); err == nil {
@@ -35,7 +40,8 @@ func TestDrawerGoesOnAfterABadBlock(t *testing.T) {
 	}
 	t.Setenv("ORNA_CONFIG", "")
 	log := newReport(io.Discard)
-	draw := drawer(ornadoc.Options{Dir: t.TempDir()}, log)
+	opts := ornadoc.Options{Dir: t.TempDir()}
+	draw := drawer(opts, onePNG(opts), log)
 	front := "---\nlayout: slides\n---\n"
 	if _, err := draw("chart", []byte(front+"::: chart bar\nQ1: 1\n:::\n")); err != nil {
 		t.Skip("no working Chrome:", err)

@@ -31,3 +31,16 @@ func BenchmarkRender(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkRenderLarge renders a long Markdown document: 300 sections with a table, links and code.
+func BenchmarkRenderLarge(b *testing.B) {
+	src := []byte(strings.Repeat("## Section\n\nSee [this](https://example.com) and *that*.\n\n"+
+		"| Region | Q1 |\n|--------|---:|\n"+strings.Repeat("| North | 120 |\n", 20)+
+		"\n```go\nfunc main() { fmt.Println(\"hello\") }\n```\n\n", 300))
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := RenderWith(src, Options{}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

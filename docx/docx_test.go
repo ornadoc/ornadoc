@@ -307,3 +307,17 @@ func TestNotAPage(t *testing.T) {
 		t.Error("want an error")
 	}
 }
+
+func TestChartsAreDrawnWithoutScripts(t *testing.T) {
+	got := map[string]bool{}
+	export(t, "$$x^2$$\n\n::: chart bar\nA: 1\n:::\n\n```mermaid\ngraph TD\n```\n", ornadoc.Options{}, func(kind string, page []byte) ([]byte, error) {
+		got[kind] = bytes.Contains(page, []byte("<script"))
+		return nil, errors.New("no")
+	})
+	if scripts, ok := got["chart"]; !ok || scripts {
+		t.Errorf("want a chart without scripts: %v", got)
+	}
+	if s := noScripts("a<script>1</script>b<script src=x></script>c<script>"); s != "abc<script>" {
+		t.Errorf("got %q", s)
+	}
+}

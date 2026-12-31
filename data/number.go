@@ -24,7 +24,7 @@ var (
 // bareNum returns the digits of a number, with its sign. (5) is how accountants write -5.
 func bareNum(s string) string {
 	s = strings.TrimSpace(s)
-	if strings.Trim(s, "0123456789.") == "" {
+	if strings.Trim(s, "0123456789.,+-") == "" {
 		return s // most cells: nothing to take off
 	}
 	s = signs.Replace(s)

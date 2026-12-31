@@ -297,7 +297,9 @@ func buildDOCX(in string, o buildOptions, r *report) error {
 	if err != nil {
 		return err
 	}
-	data, err := docx.Build(page, opts, pageDrawer(opts, r))
+	data, err := drawAhead(func(png pngFunc, r *report) ([]byte, error) {
+		return docx.Build(page, opts, pageDrawer(png, r))
+	}, chromePNGs(opts), r)
 	if err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
@@ -314,11 +316,14 @@ func buildPPTX(in string, o buildOptions, r *report) error {
 	if err != nil {
 		return err
 	}
-	var draw pptx.Draw
+	var data []byte
 	if o.editable {
-		draw = drawer(opts, r)
+		data, err = drawAhead(func(png pngFunc, r *report) ([]byte, error) {
+			return pptx.BuildWith(src, opts, drawer(opts, png, r))
+		}, chromePNGs(opts), r)
+	} else {
+		data, err = pptx.Build(src, opts)
 	}
-	data, err := pptx.BuildWith(src, opts, draw)
 	if err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
@@ -347,10 +352,10 @@ func exactPPTX(src []byte, r *ornadoc.Result, o ornadoc.Options) ([]byte, error)
 
 // drawer draws a deck's charts and diagrams with Chrome. What it cannot draw
 // is exported as text, with a warning in the report.
-func drawer(o ornadoc.Options, r *report) pptx.Draw {
+func drawer(o ornadoc.Options, png pngFunc, r *report) pptx.Draw {
 	noPlugin := errors.New("mermaid diagrams are exported as text: install the mermaid plugin to draw them (orna plugin add https://github.com/ornadoc/plugin-mermaid)")
 	warned := false
-	draw := pageDrawer(o, r)
+	draw := pageDrawer(png, r)
 	return func(block string, deck []byte) ([]byte, error) {
 		if block == "mermaid" && !core.IsFence(block) {
 			if !warned {
@@ -368,19 +373,33 @@ func drawer(o ornadoc.Options, r *report) pptx.Draw {
 	}
 }
 
-// pageDrawer draws pages that show one chart, diagram or picture with Chrome,
-// and warns as drawer does.
-func pageDrawer(o ornadoc.Options, r *report) docx.Draw {
+// chromePNGs draws pages with Chrome.
+func chromePNGs(o ornadoc.Options) pngsFunc {
 	base := cmp.Or(o.Dir, ".")
+	return func(pages [][]byte) ([][]byte, error) {
+		if len(pages) > 1 {
+			return ornadoc.HTMLToPNGs(pages, base, cmp.Or(o.Root, base))
+		}
+		png, err := ornadoc.HTMLToPNG(pages[0], base, cmp.Or(o.Root, base))
+		if errors.Is(err, ornadoc.ErrEmptyDrawing) {
+			err = nil
+		}
+		return [][]byte{png}, err
+	}
+}
+
+// pageDrawer draws pages that show one chart, diagram or picture with png,
+// and warns as drawer does.
+func pageDrawer(png pngFunc, r *report) docx.Draw {
 	var failed error // Chrome does not work: do not try it for every block
 	return func(block string, page []byte) ([]byte, error) {
 		if failed != nil {
 			return nil, failed
 		}
-		png, err := ornadoc.HTMLToPNG(page, base, cmp.Or(o.Root, base))
+		data, err := png(page)
 		switch {
 		case err == nil:
-			return png, nil
+			return data, nil
 		case errors.Is(err, ornadoc.ErrEmptyDrawing): // only this block is at fault
 			r.warn(fmt.Sprintf("a %s is exported as text: %v", block, err))
 		default:
