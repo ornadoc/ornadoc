@@ -35,7 +35,7 @@ func TestFences(t *testing.T) {
 		{name: "excel comma fallback", src: "```excel\na,b\n1,2\n```\n", want: []string{"<td class=\"orna-num\">2</td>"}},
 		{name: "excel src needs a file", src: "```excel src:x.xlsx\n```\n", wantErr: "need a document file"},
 		{name: "other languages stay code", src: "```python\nprint(1)\n```\n", want: []string{"<pre", "print"}, notWant: []string{"orna-table"}},
-		{name: "fence inside a longer fence stays literal", src: "````md\n```csv\na,b\n```\n````\n", want: []string{"```csv"}, notWant: []string{"orna-table"}},
+		{name: "fence inside a longer fence stays literal", src: "````md\n```csv\na,b\n```\n````\n", want: []string{"```</span>", ">csv</span>"}, notWant: []string{"orna-table"}},
 		{name: "inline math", src: "Euler $e^{i\\pi}$ and $a_1 + b_1$ cost $5 and $10. Not $ x$.\n",
 			want: []string{`<span class="orna-math">\(e^{i\pi}\)</span>`, `\(a_1 + b_1\)`, "cost $5 and $10. Not $ x$."}, notWant: []string{"<em>"}},
 		{name: "display and block math", src: "$$x^2$$\n\n```math\n\\frac{1}{2} < 1\n```\n",
