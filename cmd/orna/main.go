@@ -21,12 +21,13 @@ const usage = `orna - Markdown with boxes, cards, backgrounds, charts and more
 
 Usage:
   orna build <doc.orna|.md> [-o out.html|out.pdf]   render one document
+  orna build <doc.orna> -o doc.docx                 Word (Google Docs) with text and tables to edit
   orna build <deck.orna> -o deck.pptx [-editable]   PowerPoint (Google Slides) that looks like the HTML;
                                                   -editable: text and tables to edit, a simpler look
   orna build - [-base dir] [-o out.html|out.pdf]  read stdin; -base resolves includes/images
   orna build <folder> [-o dist] [-rebuild-all]    build a website from a folder; the next builds render
                                                   only the pages that changed, or all with -rebuild-all
-  orna build ... [-strict] [-json] [-format html|pdf|pptx]
+  orna build ... [-strict] [-json] [-format html|pdf|docx|pptx]
                                                   -strict: fail on warnings, writing nothing;
                                                   -json: print a report of the build;
                                                   -format: the output format, without -o or its extension
@@ -42,8 +43,8 @@ Usage:
   orna plugin update <name|folder|git-url>        reinstall a plugin from where it came from,
                                                   or from a new folder or git URL
   orna plugin remove <name>                       uninstall a plugin
-  orna install-chrome                             download a small Chrome for PDF and PowerPoint
-                                                  export (over 100 MB), or update it
+  orna install-chrome                             download a small Chrome for PDF, PowerPoint
+                                                  and Word export (over 100 MB), or update it
   orna version                                    print the version
 
   -output is the same as -o, and every flag also works with two dashes (--strict).

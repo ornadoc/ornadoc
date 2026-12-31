@@ -92,3 +92,47 @@ func TestExactAndEditablePPTX(t *testing.T) {
 		t.Errorf("without Chrome: want text\n%s", s)
 	}
 }
+
+// A .docx has text to edit, and charts as pictures or, when Chrome does not work, as text with one warning.
+func TestBuildDOCX(t *testing.T) {
+	t.Setenv("ORNA_CONFIG", "")
+	dir := t.TempDir()
+	doc := write(t, dir, "doc.orna", "# Hello\n\n::: chart bar title:Sales\nQ1: 1\n:::\n\n::: chart bar title:Costs\nQ1: 1\n:::\n")
+	out := filepath.Join(dir, "doc.docx")
+	export := func() (xml string, pictures int, warnings []string) {
+		log := newReport(io.Discard)
+		if err := build(doc, buildOptions{out: out}, log); err != nil {
+			t.Fatal(err)
+		}
+		z, err := zip.OpenReader(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer z.Close()
+		for _, f := range z.File {
+			if strings.HasPrefix(f.Name, "word/media/") {
+				pictures++
+			}
+		}
+		f, err := z.Open("word/document.xml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b), pictures, log.Warnings
+	}
+	if !testing.Short() {
+		if _, err := ornadoc.HTMLToPNG([]byte(`<main class="orna-deck">x</main>`), dir, dir); err == nil {
+			if s, pictures, warnings := export(); pictures != 2 || len(warnings) != 0 || !strings.Contains(s, ">Hello</w:t>") || !strings.Contains(s, `descr="Sales"`) {
+				t.Errorf("want two pictures, got %d, warnings %q\n%s", pictures, warnings, s)
+			}
+		}
+	}
+	t.Setenv("ORNA_CHROME", "/nonexistent/chrome")
+	if s, pictures, warnings := export(); pictures != 0 || len(warnings) != 1 || !strings.Contains(s, "[Sales] Q1: 1") {
+		t.Errorf("without Chrome: %d pictures, warnings %q\n%s", pictures, warnings, s)
+	}
+}

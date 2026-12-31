@@ -8,18 +8,15 @@
 package pptx
 
 import (
-	"archive/zip"
-	"bytes"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"math"
-	"path"
 	"regexp"
 	"strings"
 
 	_ "github.com/ornadoc/ornadoc" // registers the blocks, so decks split like the HTML version
 	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/internal/ooxml"
 )
 
 const (
@@ -131,31 +128,9 @@ func deckColors(meta map[string]string) (palette, error) {
 	}, nil
 }
 
-// zipWriter adds parts; the first error sticks.
-type zipWriter struct {
-	z   *zip.Writer
-	err error
-}
-
-func (w *zipWriter) add(name string, data []byte) {
-	if w.err != nil {
-		return
-	}
-	f, err := w.z.Create(name)
-	if err == nil {
-		_, err = f.Write(data)
-	}
-	w.err = err
-}
-
-func (w *zipWriter) xml(name, s string) {
-	w.add(name, []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`+"\n"+s))
-}
-
 func write(d *deck) ([]byte, error) {
 	title, slides, c, bg := d.title, d.slides, d.colors, d.bg
-	var buf bytes.Buffer
-	w := &zipWriter{z: zip.NewWriter(&buf)}
+	w := ooxml.NewWriter()
 	var types, presRels, sldIDs strings.Builder
 	exts := map[string]bool{}
 	for i, s := range slides {
@@ -168,39 +143,33 @@ func write(d *deck) ([]byte, error) {
 			shapes, rels = slideXML(s, c)
 		}
 		xmlBody := `<p:sld ` + ns + `><p:cSld><p:spTree>` + groupProps + shapes + `</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
-		w.xml(fmt.Sprintf("ppt/slides/slide%d.xml", n), xmlBody)
+		w.XML(fmt.Sprintf("ppt/slides/slide%d.xml", n), xmlBody)
 		var r strings.Builder
-		r.WriteString(`<Relationship Id="rId1" Type="` + relNS + `/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`)
+		r.WriteString(`<Relationship Id="rId1" Type="` + ooxml.RelNS + `/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`)
 		for j, l := range s.links {
-			fmt.Fprintf(&r, `<Relationship Id="rIdL%d" Type="%s/hyperlink" Target="%s" TargetMode="External"/>`, j+1, relNS, esc(l))
+			fmt.Fprintf(&r, `<Relationship Id="rIdL%d" Type="%s/hyperlink" Target="%s" TargetMode="External"/>`, j+1, ooxml.RelNS, ooxml.Esc(l))
 		}
 		for j, p := range rels {
 			name := fmt.Sprintf("s%dimage%d.%s", n, j+1, p.ext)
-			w.add("ppt/media/"+name, p.data)
+			w.Add("ppt/media/"+name, p.data)
 			exts[p.ext] = true
-			fmt.Fprintf(&r, `<Relationship Id="rIdP%d" Type="%s/image" Target="../media/%s"/>`, j+1, relNS, name)
+			fmt.Fprintf(&r, `<Relationship Id="rIdP%d" Type="%s/image" Target="../media/%s"/>`, j+1, ooxml.RelNS, name)
 		}
-		w.xml(fmt.Sprintf("ppt/slides/_rels/slide%d.xml.rels", n), relsXML(r.String()))
+		w.XML(fmt.Sprintf("ppt/slides/_rels/slide%d.xml.rels", n), ooxml.Rels(r.String()))
 		fmt.Fprintf(&types, `<Override PartName="/ppt/slides/slide%d.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`, n)
-		fmt.Fprintf(&presRels, `<Relationship Id="rIdS%d" Type="%s/slide" Target="slides/slide%d.xml"/>`, n, relNS, n)
+		fmt.Fprintf(&presRels, `<Relationship Id="rIdS%d" Type="%s/slide" Target="slides/slide%d.xml"/>`, n, ooxml.RelNS, n)
 		fmt.Fprintf(&sldIDs, `<p:sldId id="%d" r:id="rIdS%d"/>`, 255+n, n)
 	}
-	masterRels := `<Relationship Id="rId1" Type="` + relNS + `/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="` + relNS + `/theme" Target="../theme/theme1.xml"/>`
+	masterRels := `<Relationship Id="rId1" Type="` + ooxml.RelNS + `/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="` + ooxml.RelNS + `/theme" Target="../theme/theme1.xml"/>`
 	masterBg := `<p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef>`
 	if bg != nil {
-		w.add("ppt/media/background."+bg.ext, bg.data)
+		w.Add("ppt/media/background."+bg.ext, bg.data)
 		exts[bg.ext] = true
-		masterRels += `<Relationship Id="rId3" Type="` + relNS + `/image" Target="../media/background.` + bg.ext + `"/>`
+		masterRels += `<Relationship Id="rId3" Type="` + ooxml.RelNS + `/image" Target="../media/background.` + bg.ext + `"/>`
 		masterBg = `<p:bgPr><a:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr>`
 	}
-	var defaults strings.Builder
-	for _, e := range []string{"png", "jpeg", "gif"} {
-		if exts[e] {
-			fmt.Fprintf(&defaults, `<Default Extension="%s" ContentType="image/%s"/>`, e, e)
-		}
-	}
-	w.xml("[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`+
-		`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`+defaults.String()+
+	w.XML("[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`+
+		`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`+ooxml.PictureTypes(exts)+
 		`<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>`+
 		`<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`+
 		`<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>`+
@@ -211,58 +180,40 @@ func write(d *deck) ([]byte, error) {
 		`<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>`+
 		`<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>`+
 		types.String()+`</Types>`)
-	w.xml("_rels/.rels", relsXML(`<Relationship Id="rId1" Type="`+relNS+`/officeDocument" Target="ppt/presentation.xml"/>`+
+	w.XML("_rels/.rels", ooxml.Rels(`<Relationship Id="rId1" Type="`+ooxml.RelNS+`/officeDocument" Target="ppt/presentation.xml"/>`+
 		`<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>`+
-		`<Relationship Id="rId3" Type="`+relNS+`/extended-properties" Target="docProps/app.xml"/>`))
-	w.xml("docProps/core.xml", `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>`+esc(title)+`</dc:title></cp:coreProperties>`)
-	w.xml("docProps/app.xml", `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Ornadoc</Application></Properties>`)
-	w.xml("ppt/presentation.xml", `<p:presentation `+ns+` saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdM"/></p:sldMasterIdLst>`+
+		`<Relationship Id="rId3" Type="`+ooxml.RelNS+`/extended-properties" Target="docProps/app.xml"/>`))
+	w.XML("docProps/core.xml", `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>`+ooxml.Esc(title)+`</dc:title></cp:coreProperties>`)
+	w.XML("docProps/app.xml", `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Ornadoc</Application></Properties>`)
+	w.XML("ppt/presentation.xml", `<p:presentation `+ns+` saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdM"/></p:sldMasterIdLst>`+
 		`<p:sldIdLst>`+sldIDs.String()+`</p:sldIdLst>`+fmt.Sprintf(`<p:sldSz cx="%d" cy="%d"/>`, d.w, d.h)+`<p:notesSz cx="6858000" cy="9144000"/></p:presentation>`)
-	w.xml("ppt/_rels/presentation.xml.rels", relsXML(`<Relationship Id="rIdM" Type="`+relNS+`/slideMaster" Target="slideMasters/slideMaster1.xml"/>`+
-		`<Relationship Id="rIdT" Type="`+relNS+`/theme" Target="theme/theme1.xml"/>`+
-		`<Relationship Id="rIdP" Type="`+relNS+`/presProps" Target="presProps.xml"/>`+
-		`<Relationship Id="rIdV" Type="`+relNS+`/viewProps" Target="viewProps.xml"/>`+
-		`<Relationship Id="rIdY" Type="`+relNS+`/tableStyles" Target="tableStyles.xml"/>`+presRels.String()))
-	w.xml("ppt/presProps.xml", `<p:presentationPr `+ns+`/>`)
-	w.xml("ppt/viewProps.xml", `<p:viewPr `+ns+`><p:gridSpacing cx="76200" cy="76200"/></p:viewPr>`)
-	w.xml("ppt/tableStyles.xml", `<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`)
-	w.xml("ppt/slideMasters/slideMaster1.xml", `<p:sldMaster `+ns+`><p:cSld><p:bg>`+masterBg+`</p:bg><p:spTree>`+groupProps+titleShape(2, nil, false, c)+`</p:spTree></p:cSld>`+
+	w.XML("ppt/_rels/presentation.xml.rels", ooxml.Rels(`<Relationship Id="rIdM" Type="`+ooxml.RelNS+`/slideMaster" Target="slideMasters/slideMaster1.xml"/>`+
+		`<Relationship Id="rIdT" Type="`+ooxml.RelNS+`/theme" Target="theme/theme1.xml"/>`+
+		`<Relationship Id="rIdP" Type="`+ooxml.RelNS+`/presProps" Target="presProps.xml"/>`+
+		`<Relationship Id="rIdV" Type="`+ooxml.RelNS+`/viewProps" Target="viewProps.xml"/>`+
+		`<Relationship Id="rIdY" Type="`+ooxml.RelNS+`/tableStyles" Target="tableStyles.xml"/>`+presRels.String()))
+	w.XML("ppt/presProps.xml", `<p:presentationPr `+ns+`/>`)
+	w.XML("ppt/viewProps.xml", `<p:viewPr `+ns+`><p:gridSpacing cx="76200" cy="76200"/></p:viewPr>`)
+	w.XML("ppt/tableStyles.xml", `<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`)
+	w.XML("ppt/slideMasters/slideMaster1.xml", `<p:sldMaster `+ns+`><p:cSld><p:bg>`+masterBg+`</p:bg><p:spTree>`+groupProps+titleShape(2, nil, false, c)+`</p:spTree></p:cSld>`+
 		`<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>`+
 		`<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>`+
 		`<p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="3600" b="1"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle>`+
 		`<p:bodyStyle><a:lvl1pPr><a:defRPr sz="2000"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:bodyStyle>`+
 		`<p:otherStyle><a:lvl1pPr><a:defRPr sz="1800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>`)
-	w.xml("ppt/slideMasters/_rels/slideMaster1.xml.rels", relsXML(masterRels))
-	w.xml("ppt/slideLayouts/slideLayout1.xml", `<p:sldLayout `+ns+` type="titleOnly" preserve="1"><p:cSld name="Title Only"><p:spTree>`+groupProps+
+	w.XML("ppt/slideMasters/_rels/slideMaster1.xml.rels", ooxml.Rels(masterRels))
+	w.XML("ppt/slideLayouts/slideLayout1.xml", `<p:sldLayout `+ns+` type="titleOnly" preserve="1"><p:cSld name="Title Only"><p:spTree>`+groupProps+
 		`<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`+
 		`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`)
-	w.xml("ppt/slideLayouts/_rels/slideLayout1.xml.rels", relsXML(`<Relationship Id="rId1" Type="`+relNS+`/slideMaster" Target="../slideMasters/slideMaster1.xml"/>`))
-	w.xml("ppt/theme/theme1.xml", themeXML(c))
-	if w.err != nil {
-		return nil, w.err
-	}
-	if err := w.z.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	w.XML("ppt/slideLayouts/_rels/slideLayout1.xml.rels", ooxml.Rels(`<Relationship Id="rId1" Type="`+ooxml.RelNS+`/slideMaster" Target="../slideMasters/slideMaster1.xml"/>`))
+	w.XML("ppt/theme/theme1.xml", themeXML(c))
+	return w.Bytes()
 }
 
 const (
-	relNS      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 	ns         = `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
 	groupProps = `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>`
 )
-
-func relsXML(s string) string {
-	return `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + s + `</Relationships>`
-}
-
-// esc escapes text for XML; characters XML cannot hold become U+FFFD.
-func esc(s string) string {
-	var b strings.Builder
-	_ = xml.EscapeText(&b, []byte(s))
-	return b.String()
-}
 
 // layout sizes, in EMU.
 type box struct{ x, y, w, h int }
@@ -331,7 +282,7 @@ func slideXML(s *slide, c palette) (string, []*picture) {
 			pictures = append(pictures, p)
 			fmt.Fprintf(&shapes, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d" descr="%s"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
 				`<p:blipFill><a:blip r:embed="rIdP%d"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`,
-				id, id, esc(p.alt), len(pictures), xfrm(box{(slideW - w) / 2, y, w, h}))
+				id, id, ooxml.Esc(p.alt), len(pictures), xfrm(box{(slideW - w) / 2, y, w, h}))
 			y += h
 		case it.tbl != nil:
 			h := int(float64(len(it.tbl)*rowH) * scale)
@@ -462,7 +413,7 @@ func runsXML(rs []run, size float64, links []string, c palette) string {
 		if linked {
 			fmt.Fprintf(&b, `<a:hlinkClick r:id="rIdL%d"/>`, r.link)
 		}
-		b.WriteString(`</a:rPr><a:t>` + esc(r.text) + `</a:t></a:r>`)
+		b.WriteString(`</a:rPr><a:t>` + ooxml.Esc(r.text) + `</a:t></a:r>`)
 	}
 	return b.String()
 }
@@ -497,7 +448,7 @@ func tableXML(id int, rows [][]string, b box, scale float64, c palette) string {
 			if i < len(r) {
 				cell = r[i]
 			}
-			fmt.Fprintf(&t, `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="%d" b="%d" dirty="0"><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:latin typeface="+mn-lt"/></a:rPr><a:t>%s</a:t></a:r></a:p></a:txBody><a:tcPr>%s%s</a:tcPr></a:tc>`, size, bold, fg, esc(cell), line, fill)
+			fmt.Fprintf(&t, `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="%d" b="%d" dirty="0"><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:latin typeface="+mn-lt"/></a:rPr><a:t>%s</a:t></a:r></a:p></a:txBody><a:tcPr>%s%s</a:tcPr></a:tc>`, size, bold, fg, ooxml.Esc(cell), line, fill)
 		}
 		t.WriteString(`</a:tr>`)
 	}
@@ -507,18 +458,11 @@ func tableXML(id int, rows [][]string, b box, scale float64, c palette) string {
 
 // localPicture reads a png/jpeg/gif from the document's folder, or returns nil.
 func (b *builder) localPicture(dest string) *picture {
-	ext := strings.ToLower(strings.TrimPrefix(path.Ext(dest), "."))
-	if ext == "jpg" {
-		ext = "jpeg"
-	}
-	if ext != "png" && ext != "jpeg" && ext != "gif" {
+	data, ext := ooxml.PictureFile(b.files, dest)
+	if ext == "" {
 		return nil
 	}
-	f, err := b.files.File(dest)
-	if err != nil {
-		return nil
-	}
-	return decodePicture(f.Data, ext)
+	return decodePicture(data, ext)
 }
 
 func themeXML(c palette) string {

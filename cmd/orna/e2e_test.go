@@ -241,6 +241,8 @@ func TestE2ECLI(t *testing.T) {
 		{"build without -root", []string{"build", "sub/page.orna", "-o", "page.html"}, 1, "", "file not found"},
 		{"build pptx", []string{"build", "deck.orna", "-o", "deck.pptx"}, 0, "", "wrote deck.pptx"},
 		{"build pptx of a non-deck", []string{"build", "good.orna", "-o", "good.pptx"}, 1, "", "layout: slides"},
+		{"build docx", []string{"build", "good.orna", "-o", "good.docx"}, 0, "", "wrote good.docx"},
+		{"-editable with docx", []string{"build", "good.orna", "-editable", "-o", "e.docx"}, 1, "", "add -o deck.pptx"},
 		{"build editable pptx", []string{"build", "deck.orna", "-editable", "-o", "edit.pptx"}, 0, "", "wrote edit.pptx"},
 		{"-editable without pptx", []string{"build", "deck.orna", "-editable"}, 1, "", "add -o deck.pptx"},
 		{"-editable with a folder", []string{"build", ".", "-editable", "-o", "dist"}, 1, "", "not folders"},

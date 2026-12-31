@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/ornadoc/ornadoc)](https://github.com/ornadoc/ornadoc/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Ornadoc is Markdown with page backgrounds, boxes, cards, grids, buttons, charts, sortable tables, diagrams and OpenAPI docs - rendered to standalone HTML, PDF or PowerPoint by a small Go library and the `orna` CLI. Documentation: [ornadoc.com](https://ornadoc.com).
+Ornadoc is Markdown with page backgrounds, boxes, cards, grids, buttons, charts, sortable tables, diagrams and OpenAPI docs - rendered to standalone HTML, PDF, PowerPoint or Word by a small Go library and the `orna` CLI. Documentation: [ornadoc.com](https://ornadoc.com).
 
 <table>
 <tr><th width="50%">You write</th><th width="50%">You get</th></tr>
@@ -82,13 +82,14 @@ Or download the binary for your system from the [releases page](https://github.c
 go install github.com/ornadoc/ornadoc/cmd/orna@latest
 ```
 
-Check it with `orna version`. PDF and PowerPoint export use Chrome, Chromium or Edge. Ornadoc looks for them on `PATH` and in their usual install folders on macOS and Windows, or you can set `ORNA_CHROME=/path/to/chrome`. No browser, or want faster PDFs? `orna install-chrome` downloads `chrome-headless-shell`, a small Chrome from Google that starts about three times faster (over 100 MB).
+Check it with `orna version`. PDF and PowerPoint export, and the charts in Word files, use Chrome, Chromium or Edge. Ornadoc looks for them on `PATH` and in their usual install folders on macOS and Windows, or you can set `ORNA_CHROME=/path/to/chrome`. No browser, or want faster PDFs? `orna install-chrome` downloads `chrome-headless-shell`, a small Chrome from Google that starts about three times faster (over 100 MB).
 
 ## Usage
 
 ```sh
 orna build doc.orna                 # -> doc.html
 orna build doc.orna -o doc.pdf      # -> PDF
+orna build doc.orna -o doc.docx     # -> Word, with text to edit
 orna build deck.orna -o deck.pptx   # slide deck -> PowerPoint, exactly as the HTML
 orna build site/ -o dist/           # a whole website
 orna check docs/*.orna site/        # validate, exit 1 on any error (CI-friendly)
@@ -96,7 +97,7 @@ orna preview doc.orna               # live preview at http://127.0.0.1:4321, rel
 orna new report.orna -type report   # start from a template: doc, slides or report
 orna config -o .ornarc              # shared settings file with every option and its default
 orna plugin add ./my-plugin         # add blocks and themes from a plugin folder or git URL
-orna install-chrome                 # download a small Chrome for PDF and PowerPoint export
+orna install-chrome                 # download a small Chrome for PDF, PowerPoint and Word export
 ```
 
 `orna build -` reads from stdin and writes HTML to stdout. Run `orna help` for every command and flag, or see the [CLI reference](https://ornadoc.com/docs/cli/).
@@ -150,6 +151,24 @@ To change the text in PowerPoint, add `-editable`. The look is then simpler. Wit
 | Math | Its source, as code text |
 
 Charts and diagrams are drawn with Chrome. Without it, a chart becomes its data table and a diagram its source; the rest never needs Chrome. The look of cards is not kept. Excel and OpenAPI blocks, includes, SVG and remote images are left out, tables show their first 15 rows and 8 columns, and text that doesn't fit is made smaller.
+
+### Word and Google Docs
+
+`orna build doc.orna -o doc.docx` exports a Word file with text to edit. Google Docs, LibreOffice and Pages open it too. It keeps the content and a simpler look; for a file that looks exactly like the page, make a PDF.
+
+| In Ornadoc | In Word |
+|----------|---------------|
+| Headings, paragraphs, lists, quotes, code, footnotes | Editable text, with Word's own heading styles and lists |
+| Tables, ```` ```csv ````, ```` ```excel ```` | Editable tables, with all their rows |
+| Boxes, cards, covers, blocks with a background | Shaded boxes, with text to edit |
+| Grids, tabs | One block after another |
+| `::: chart`, ```` ```mermaid ````, SVG images | Pictures |
+| Local `.png`, `.jpg`, `.gif` images | Pictures |
+| `::: toc`, links in the page | Links to the headings |
+| `pdf:` - `size`, `margin`, `header`, `footer` | Page size, margins, and header and footer text with page numbers |
+| Math | Its source, as code text |
+
+Pages are white in every theme; the accent color and the colors set on blocks stay. Charts and diagrams are drawn with Chrome. Without it, a chart becomes its labels and values and a diagram its source, with a warning; the rest never needs Chrome. Images from the web become links. Menus, search boxes, animations, `custom.css` and Font Awesome icons are left out.
 
 ### Websites
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/ornadoc/ornadoc"
 	"github.com/ornadoc/ornadoc/core"
+	"github.com/ornadoc/ornadoc/internal/ooxml"
 )
 
 const emuPerPx = 9525 // a CSS pixel, 96 to the inch
@@ -61,7 +62,7 @@ func shotXML(s *slide, w, h int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide" descr="%s"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
 		`<p:blipFill><a:blip r:embed="rIdP1"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`,
-		esc(s.shot.alt), xfrm(box{0, 0, w, h}))
+		ooxml.Esc(s.shot.alt), xfrm(box{0, 0, w, h}))
 	emu := func(px float64, limit int) int { return int(min(max(px*emuPerPx, 0), float64(limit))) }
 	for i, l := range s.hot {
 		x, y := emu(l.X, w), emu(l.Y, h)
@@ -75,7 +76,7 @@ func shotXML(s *slide, w, h int) string {
 		}
 		// Fully transparent, not unfilled: only the outline of an unfilled shape can be clicked.
 		fmt.Fprintf(&b, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Link %d" descr="%s"><a:hlinkClick r:id="rIdL%d"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`+
-			`<a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="0"/></a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`, i+3, n, esc(l.URL), n, xfrm(r))
+			`<a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="0"/></a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`, i+3, n, ooxml.Esc(l.URL), n, xfrm(r))
 	}
 	return b.String()
 }

@@ -51,7 +51,7 @@ func findChrome() (string, error) {
 			return os.ExpandEnv(p), nil
 		}
 	}
-	return "", fmt.Errorf("PDF export and PowerPoint pictures need Chrome, Chromium or Edge: run `orna install-chrome`, or set ORNA_CHROME to its path")
+	return "", fmt.Errorf("PDF export and the pictures in PowerPoint and Word files need Chrome, Chromium or Edge: run `orna install-chrome`, or set ORNA_CHROME to its path")
 }
 
 // HTMLToPDF prints an HTML page to pdfPath with headless Chrome. Relative
