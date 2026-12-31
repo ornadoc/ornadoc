@@ -161,12 +161,16 @@ func (c *Context) renderFence(d Directive, lines []string, i, lineNo int, m []st
 func (c *Context) renderBlock(d Directive, b *Block, asset string) (string, error) {
 	var html string
 	id, err := takeID(b)
+	var classes []string
+	if err == nil {
+		classes, err = takeClasses(b)
+	}
 	if err == nil {
 		c.Use(asset)
 		html, err = d.Render(c, b)
 	}
 	if err == nil {
-		html, err = c.markBlock(b, id, html)
+		html, err = c.markBlock(b, id, classes, html)
 	}
 	if err != nil {
 		return "", fmt.Errorf("line %d: %s: %w", b.Line, b.Name, err)

@@ -20,7 +20,7 @@ var (
 	tagRe     = regexp.MustCompile(`<[^>]+>`)
 	// tocRe matches TOC's placeholder, filled with the table of contents after rendering.
 	// Documents cannot produce it: their raw HTML is escaped.
-	tocRe = regexp.MustCompile(`<nav( id="[\w-]+")?( style="[^"]*")? class="orna-toc" data-depth="([1-6])" data-title="([^"]*)"></nav>`)
+	tocRe = regexp.MustCompile(`<nav( id="[\w-]+")?( style="[^"]*")? class="orna-toc( [^"]*)?" data-depth="([1-6])" data-title="([^"]*)"></nav>`)
 	// linkValueRe is a link value rewritten in site mode, up to its closing
 	// quote: "/docs/x.md#a" or "x.orna" (no scheme, no in-page "#a" link).
 	linkValueRe = regexp.MustCompile(`^(?:/[^/"][^"]*|/|[^":#/][^":]*)"`)
@@ -61,14 +61,15 @@ func postProcess(out string, c *Context) (string, error) {
 		hs = append(hs, heading{level, id, strings.TrimSpace(html.UnescapeString(tagRe.ReplaceAllString(m[3], "")))})
 		return "<h" + m[1] + ` id="` + id + `">` + m[3] + "</h" + m[1] + ">"
 	})
-	if strings.Contains(out, `class="orna-toc"`) {
+	if strings.Contains(out, `class="orna-toc`) {
 		out = replaceSubmatches(tocRe, out, func(m []string) string {
 			if c.work.spend() != nil {
 				return ""
 			}
-			depth, _ := strconv.Atoi(m[3])
-			toc := buildTOC(hs, depth, m[4])
+			depth, _ := strconv.Atoi(m[4])
+			toc := buildTOC(hs, depth, m[5])
 			_ = c.work.spend(toc)
+			toc = strings.Replace(toc, `class="orna-toc`, `class="orna-toc`+m[3], 1)
 			return strings.Replace(toc, "<nav", "<nav"+m[1]+m[2], 1)
 		})
 	}

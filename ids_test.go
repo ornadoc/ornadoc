@@ -48,6 +48,35 @@ func TestBlockClassesAndIDs(t *testing.T) {
 	}
 }
 
+// class: puts classes of the author's own on a block, for custom.css and plugins.
+func TestOwnClasses(t *testing.T) {
+	src := "::: section class:no-copy\nA\n:::\n\n::: box class:\"no-copy wide\" id:promo color:red\nB\n:::\n\n::: alert class:x\nC\n:::\n\n" +
+		"```csv class:big_1\na\n1\n```\n\n::: card class:orna-card\nD\n:::\n\n::: toc class:side\n\n## One\n"
+	out, err := RenderBody(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{
+		`class="orna-section no-copy"`,
+		`<div id="promo"`,
+		`class="orna-box note no-copy wide"`,
+		`class="orna-box note orna-alert x"`,
+		`class="orna-table orna-csv big_1"`,
+		`class="orna-card"`, // not twice
+		`class="orna-toc side"`,
+		`href="#one"`, // the table of contents is still filled
+	} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in\n%s", w, out)
+		}
+	}
+	for _, bad := range []string{`1a`, `"a 2b"`, `"x\"><script>"`, `.dot`, `""`} {
+		if _, err := RenderBody("::: box class:" + bad + "\nx\n:::\n"); err == nil || !strings.Contains(err.Error(), "use letters") {
+			t.Errorf("class:%s: want an error, got %v", bad, err)
+		}
+	}
+}
+
 func TestPageID(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "My Report.orna")

@@ -12,7 +12,8 @@ import (
 // (orna-card, orna-csv, orna-<plugin block>), and the page gets one id on
 // <main> from its file path (page-docs-intro). custom.css targets one kind
 // on one page with #page-docs-intro .orna-card. An id: the author sets is
-// also put on the block, for in-page links or one particular item.
+// also put on the block, for in-page links or one particular item, and so are
+// the names in class:, for several items.
 
 var (
 	idRe        = regexp.MustCompile(`^[A-Za-z][\w-]*$`)
@@ -34,10 +35,25 @@ func takeID(b *Block) (string, error) {
 	return id, nil
 }
 
+// takeClasses removes class: from the block's attributes, one or more names
+// separated by spaces. A block with a class option of its own keeps it.
+func takeClasses(b *Block) ([]string, error) {
+	value, ok := b.Attrs["class"]
+	if !ok || slices.Contains(b.opts, "class") {
+		return nil, nil
+	}
+	delete(b.Attrs, "class")
+	names := strings.Fields(value)
+	if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return !idRe.MatchString(n) }) {
+		return nil, fmt.Errorf("class %q: use letters, digits, - and _, starting with a letter; separate several with spaces", value)
+	}
+	return names, nil
+}
+
 // markBlock puts the block's kind class (orna-<kind>) on its outer element,
-// and the id the author set, if any. Most blocks already carry their kind's
-// class and have no id, and come back unchanged, without a copy.
-func (c *Context) markBlock(b *Block, id, html string) (string, error) {
+// and the id and classes the author set, if any. Most blocks already carry
+// their kind's class and have neither, and come back unchanged, without a copy.
+func (c *Context) markBlock(b *Block, id string, classes []string, html string) (string, error) {
 	// The match ends at the first ">": do not hand the regexp the whole block.
 	m := openTagRe.FindStringSubmatchIndex(html[:strings.IndexByte(html, '>')+1])
 	if b.Name == "include" || m == nil {
@@ -52,12 +68,14 @@ func (c *Context) markBlock(b *Block, id, html string) (string, error) {
 		c.ids[id] = true
 		idAttr = ` id="` + id + `"`
 	}
-	kind := "orna-" + strings.ToLower(b.Name)
+	add := append([]string{"orna-" + strings.ToLower(b.Name)}, classes...)
 	cm := classAttrRe.FindStringSubmatchIndex(attrs)
-	switch {
-	case cm == nil:
-		return html[:m[3]] + idAttr + ` class="` + kind + `"` + html[m[3]:], nil
-	case slices.Contains(strings.Fields(attrs[cm[2]:cm[3]]), kind):
+	if cm == nil {
+		return html[:m[3]] + idAttr + ` class="` + strings.Join(add, " ") + `"` + html[m[3]:], nil
+	}
+	has := strings.Fields(attrs[cm[2]:cm[3]])
+	add = slices.DeleteFunc(add, func(n string) bool { return slices.Contains(has, n) })
+	if len(add) == 0 {
 		if idAttr == "" {
 			return html, nil
 		}
@@ -68,7 +86,7 @@ func (c *Context) markBlock(b *Block, id, html string) (string, error) {
 	if cm[2] == cm[3] || html[end-1] == ' ' {
 		sep = ""
 	}
-	return html[:m[3]] + idAttr + html[m[3]:end] + sep + kind + html[end:], nil
+	return html[:m[3]] + idAttr + html[m[3]:end] + sep + strings.Join(add, " ") + html[end:], nil
 }
 
 // PageID is the id of a page's <main>: "page-" and its source path without
