@@ -32,7 +32,7 @@ We closed **\${{actual}}k** against a target of **\${{target}}k**. Recovery plan
 
 ::: grid 4
 ::: card title:"💰 Revenue" background-color:#f5f3ff
-**$588k** :badge[+8% vs Oct]{success}
+**$588k** :badge[+7% vs Oct]{success}
 :::
 ::: card title:"🎯 Target" background-color:#f5f3ff
 **105%** of $560k
