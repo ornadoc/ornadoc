@@ -126,3 +126,35 @@ func TestFullWidthPage(t *testing.T) {
 		t.Error("the space above the first banner should go on screens only, not in PDFs")
 	}
 }
+
+// Highlighted code takes id: and class: like every other fence, also in lists
+// and quotes. Anything else after the language stays ignored, as in Markdown.
+func TestCodeFenceClassesAndIDs(t *testing.T) {
+	for src, want := range map[string]string{
+		"```go class:\"a b\" id:x\nvar y\n```\n":         `<pre id="x" class="a b" style="`,
+		"```orna class:a\n# y\n```\n":                    `<pre class="a" style="`,
+		"```nolang class:a\ny\n```\n":                    `<pre class="a"><code class="language-nolang">y`,
+		"```nolang id:x\ny\n```\n":                       `<pre id="x"><code class="language-nolang">y`,
+		"``` class:a\ny\n```\n":                          `<pre class="a"><code>y`,
+		"- item\n\n  ```nolang class:a\n  y\n  ```\n":    "<li>\n<p>item</p>\n<pre class=\"a\">",
+		"> ```nolang class:a\n> y\n> ```\n":              "<blockquote>\n<pre class=\"a\">",
+		"```nolang title=\"x\" {1,3} id=\"1\"\ny\n```\n": `<pre><code class="language-nolang">y`,
+		"```csv class:a\nh\n1\n```\n":                    `<div class="orna-table orna-csv a">`,
+		"```math class:a\nx\n```\n":                      `orna-math-block a">`,
+	} {
+		out, err := RenderBody(src)
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("%q: missing %q in\n%s (%v)", src, want, out, err)
+		}
+	}
+	for src, want := range map[string]string{
+		"a\n\n```go class:\"x\\\"><script>\"\ny\n```\n":  "line 3: go: class",
+		"a\n\n```go id:1a\ny\n```\n":                     "line 3: go: id",
+		"::: box id:x\na\n:::\n\n```go id:x\ny\n```\n":   `line 5: go: id "x" is used twice`,
+		"```go id:x\ny\n```\n\n```nolang id:x\ny\n```\n": `line 5: nolang: id "x" is used twice`,
+	} {
+		if _, err := RenderBody(src); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: want an error with %q, got %v", src, want, err)
+		}
+	}
+}

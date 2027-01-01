@@ -54,9 +54,17 @@ func takeClasses(b *Block) ([]string, error) {
 // and the id and classes the author set, if any. Most blocks already carry
 // their kind's class and have neither, and come back unchanged, without a copy.
 func (c *Context) markBlock(b *Block, id string, classes []string, html string) (string, error) {
+	if b.Name == "include" {
+		return html, nil
+	}
+	return c.markTag(id, append([]string{"orna-" + strings.ToLower(b.Name)}, classes...), html)
+}
+
+// markTag puts an id and classes, if any, on the element that html starts with.
+func (c *Context) markTag(id string, add []string, html string) (string, error) {
 	// The match ends at the first ">": do not hand the regexp the whole block.
 	m := openTagRe.FindStringSubmatchIndex(html[:strings.IndexByte(html, '>')+1])
-	if b.Name == "include" || m == nil {
+	if m == nil {
 		return html, nil
 	}
 	attrs := html[m[4]:m[5]] // the opening tag after its name; m[4] == m[3]
@@ -68,18 +76,18 @@ func (c *Context) markBlock(b *Block, id string, classes []string, html string) 
 		c.ids[id] = true
 		idAttr = ` id="` + id + `"`
 	}
-	add := append([]string{"orna-" + strings.ToLower(b.Name)}, classes...)
 	cm := classAttrRe.FindStringSubmatchIndex(attrs)
-	if cm == nil {
-		return html[:m[3]] + idAttr + ` class="` + strings.Join(add, " ") + `"` + html[m[3]:], nil
+	if cm != nil {
+		has := strings.Fields(attrs[cm[2]:cm[3]])
+		add = slices.DeleteFunc(add, func(n string) bool { return slices.Contains(has, n) })
 	}
-	has := strings.Fields(attrs[cm[2]:cm[3]])
-	add = slices.DeleteFunc(add, func(n string) bool { return slices.Contains(has, n) })
-	if len(add) == 0 {
-		if idAttr == "" {
-			return html, nil
-		}
+	switch {
+	case len(add) == 0 && idAttr == "":
+		return html, nil
+	case len(add) == 0:
 		return html[:m[3]] + idAttr + html[m[3]:], nil
+	case cm == nil:
+		return html[:m[3]] + idAttr + ` class="` + strings.Join(add, " ") + `"` + html[m[3]:], nil
 	}
 	end := m[4] + cm[3] // end of the class value
 	sep := " "

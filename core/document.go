@@ -85,7 +85,7 @@ func (c *Context) newMarkdown() goldmark.Markdown {
 				util.Prioritized(&syntaxParser{c: c, trigger: '$'}, 50))),
 		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(rawRenderer{}, 50),
 			// Syntax highlighting for ```js, ```go, ```php... (inline styles, so PDFs keep colors).
-			util.Prioritized(newHighlighter(highlighting.WithStyle("github-dark"),
+			util.Prioritized(newHighlighter(c, highlighting.WithStyle("github-dark"),
 				highlighting.WithFormatOptions(chromahtml.WithClasses(false), chromahtml.TabWidth(4))), 200))),
 	)
 }
