@@ -162,13 +162,14 @@ Charts and diagrams are drawn with Chrome. Without it, a chart becomes its data 
 | Tables, ```` ```csv ````, ```` ```excel ```` | Editable tables, with all their rows |
 | Boxes, cards, covers, blocks with a background | Shaded boxes, with text to edit |
 | Grids, tabs | One block after another |
-| `::: chart`, ```` ```mermaid ````, SVG images | Pictures |
+| `::: chart`, ```` ```mermaid ````, ```` ```qr ````, SVG images | Pictures |
 | Local `.png`, `.jpg`, `.gif` images | Pictures |
 | `::: toc`, links in the page | Links to the headings |
+| `::: pagebreak`, the end of a `::: cover` | A new page |
 | `pdf:` - `size`, `margin`, `header`, `footer` | Page size, margins, and header and footer text with page numbers |
 | Math | Its source, as code text |
 
-Pages are white in every theme; the accent color and the colors set on blocks stay. Charts and diagrams are drawn with Chrome. Without it, a chart becomes its labels and values and a diagram its source, with a warning; the rest never needs Chrome. Images from the web become links. Menus, search boxes, animations, `custom.css` and Font Awesome icons are left out.
+Pages are white in every theme; the accent color and the colors set on blocks stay. Charts, diagrams, QR codes and SVG images are drawn with Chrome. Without it, a chart becomes its labels and values, a diagram its source, a QR code its text and an SVG image its description, with a warning; the rest never needs Chrome. Images from the web become links. Menus, search boxes, animations, `custom.css` and Font Awesome icons are left out.
 
 ### Websites
 
